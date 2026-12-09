@@ -1,0 +1,21 @@
+{
+  "name": "school-reader",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/copy-ocr-assets.js && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tesseract.js-data/ita": "^1.0.0",
+    "mammoth": "^1.9.0",
+    "pdfjs-dist": "^5.4.0",
+    "tesseract.js": "^6.0.1"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "vite-plugin-pwa": "^1.0.0"
+  }
+}
