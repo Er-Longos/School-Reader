@@ -20,7 +20,68 @@ function sentenceAround(text, index) {
   return text.slice(start, end).replace(/\s+/g, ' ').trim();
 }
 
-export function extractEvents(text) {
+
+function extractScheduleEvents(text, selectedValue) {
+  const normalizedTarget = String(selectedValue || '').toLocaleUpperCase('it-IT').replace(/°|º|ª|\^/g, '').replace(/\s+/g, '').replace(/[^0-9A-Z]/g, '');
+  const weekday = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';
+  const flat = text.replace(/\s+/g, ' ');
+  const headings = [...flat.matchAll(new RegExp('\\b(\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4})\\s+' + weekday + '(?=\\s|$)', 'gi'))];
+  if (!headings.length) return null;
+
+  const isTeacher = /^(?:DOCENTI|INSEGNANTI|PROFESSORI)$/.test(normalizedTarget);
+  const isYear = /^[1-5]$/.test(normalizedTarget);
+  const isSection = /^[A-Z]$/.test(normalizedTarget);
+  const codeTarget = /^([1-5])([A-Z])$/.exec(normalizedTarget);
+  if (!isTeacher && !isYear && !isSection && !codeTarget) return [];
+  if (isTeacher) return [];
+
+  const events = [];
+  const rowPattern = /(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})([\s\S]*?)(?=\s+\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}(?:\s|$)|$)/g;
+  for (let i = 0; i < headings.length; i++) {
+    const heading = headings[i];
+    const blockEnd = headings[i + 1]?.index ?? flat.length;
+    const block = flat.slice(heading.index, blockEnd);
+    const [day, month, rawYear] = heading[1].split(/[/.]/).map(Number);
+    let year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    const weekdayText = heading[0].match(/[a-zà-ù]+$/i)?.[0].toLocaleLowerCase('it-IT').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const weekdayNames = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+    const expectedWeekday = weekdayNames.indexOf(weekdayText);
+    if (expectedWeekday >= 0 && new Date(Date.UTC(year, month - 1, day)).getUTCDay() !== expectedWeekday) {
+      const correction = [year - 1, year + 1].find(candidate => new Date(Date.UTC(candidate, month - 1, day)).getUTCDay() === expectedWeekday);
+      if (correction) year = correction;
+    }
+    const date = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    for (const row of block.matchAll(rowPattern)) {
+      const codes = new Set();
+      for (const code of row[5].toLocaleUpperCase('it-IT').matchAll(/\b([1-5])\s*([A-Z])(?:\s*[-–]\s*([A-Z]))?\b/g)) {
+        codes.add(code[1] + code[2]);
+        if (code[3]) codes.add(code[1] + code[3]);
+      }
+      const matches = isYear ? [...codes].some(code => code.startsWith(normalizedTarget))
+        : isSection ? [...codes].some(code => code.endsWith(normalizedTarget))
+          : [...codes].includes(normalizedTarget);
+      if (!matches) continue;
+      const subjectBits = [];
+      if (/adozione libri di testo/i.test(text)) subjectBits.push('Adozione libri di testo');
+      if (/documento del 15 maggio/i.test(text)) subjectBits.push('Documento del 15 maggio');
+      events.push({
+        date,
+        time: row[1].padStart(2, '0') + ':' + row[2],
+        endTime: row[3].padStart(2, '0') + ':' + row[4],
+        title: /consigli?\s+di\s+classe/i.test(text) ? 'Consiglio di classe' : 'Impegno scolastico',
+        description: subjectBits.join('; '),
+        context: row[1] + '.' + row[2] + ' - ' + row[3] + '.' + row[4] + ' ' + [...codes].join(' '),
+        classes: [...codes],
+        type: 'schedule'
+      });
+    }
+  }
+  return events;
+}
+
+export function extractEvents(text, selectedValue = '') {
+  const scheduleEvents = extractScheduleEvents(text, selectedValue);
+  if (scheduleEvents !== null) return scheduleEvents;
   const candidates = [];
   const add = (match, date) => {
     candidates.push({ date, position: match.index, context: sentenceAround(text, match.index) });

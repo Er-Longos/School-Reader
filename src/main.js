@@ -47,9 +47,9 @@ function escapeHtml(value) { return value.replace(/[&<>"']/g, c => ({'&':'&amp;'
 
 function showDoc(doc) {
   currentDoc = doc;
-  const events = extractEvents(doc.text);
-  const keyPoints = extractKeyPoints(doc.text, 3, events[0]);
+  const events = extractEvents(doc.text, selectedClass);
   const relevance = analyzeClassRelevance(doc.text, selectedClass);
+  const keyPoints = relevance.state === 'not-relevant' ? [] : extractKeyPoints(doc.text, 3, events[0]);
   const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div><button class="ics-button" data-event="${i}">Aggiungi al calendario</button></div>`).join('');
   $('#viewer').innerHTML = `<div class="reader-title"><h2>${escapeHtml(doc.name)}</h2><button class="delete" id="delete">Elimina</button></div>${badge}${events.length ? `<div class="events">${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>`;

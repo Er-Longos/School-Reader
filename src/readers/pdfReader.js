@@ -4,6 +4,21 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+function extractPageText(items) {
+  const parts = [];
+  let previousY = null;
+  for (const item of items) {
+    const value = String(item.str || '').replace(/\s+/g, ' ').trim();
+    if (!value) continue;
+    const y = Number(item.transform?.[5]);
+    if (previousY !== null && Number.isFinite(y) && Math.abs(y - previousY) > 2.5) parts.push('\n');
+    else if (parts.length && !String(parts.at(-1)).endsWith(' ') && !String(parts.at(-1)).endsWith('\n')) parts.push(' ');
+    parts.push(value);
+    previousY = Number.isFinite(y) ? y : previousY;
+  }
+  return parts.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/\bO\s+GGETTO\s*:/gi, 'OGGETTO:').trim();
+}
+
 export async function readPdf(file) {
   const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   const pages = [];
@@ -11,7 +26,7 @@ export async function readPdf(file) {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    let text = content.items.map(item => item.str).join(' ').trim();
+    let text = extractPageText(content.items);
     if (!text) {
       ocrWorker ||= await createWorker('ita', 1, {
         workerPath: '/tesseract/worker.min.js',

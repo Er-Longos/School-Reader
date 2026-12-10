@@ -37,8 +37,9 @@ export function createCalendarFile({ event, documentName, description = '' }) {
   let timeLines;
   if (event.time) {
     const [hour, minute] = event.time.split(':').map(Number);
-    const endMinute = minute + 30;
-    const endHour = hour + Math.floor(endMinute / 60);
+    const [endHourValue, endMinuteValue] = event.endTime ? event.endTime.split(':').map(Number) : [hour, minute + 30];
+    const endMinute = endMinuteValue;
+    const endHour = endHourValue + Math.floor(endMinute / 60);
     timeLines = `DTSTART;TZID=Europe/Rome:${date}T${pad(hour)}${pad(minute)}00\r\nDTEND;TZID=Europe/Rome:${date}T${pad(endHour % 24)}${pad(endMinute % 60)}00`;
   } else {
     timeLines = `DTSTART;VALUE=DATE:${date}\r\nDTEND;VALUE=DATE:${nextDay(event.date)}`;
@@ -46,7 +47,7 @@ export function createCalendarFile({ event, documentName, description = '' }) {
   const ics = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//School Reader//IT', 'CALSCALE:GREGORIAN',
     'BEGIN:VTIMEZONE', 'TZID:Europe/Rome', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE',
-    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, timeLines, `SUMMARY:${summary}`, `DESCRIPTION:${details}`, 'END:VEVENT', 'END:VCALENDAR'
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, ...timeLines.split('\r\n'), `SUMMARY:${summary}`, `DESCRIPTION:${details}`, 'END:VEVENT', 'END:VCALENDAR'
   ].map(foldIcsLine).join('\r\n');
   return new Blob([ics], { type: 'text/calendar;charset=utf-8' });
 }

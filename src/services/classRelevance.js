@@ -22,12 +22,14 @@ export function analyzeClassRelevance(text, selectedValue) {
       ? { state: 'relevant', classes: [], reason: 'Comunicazione rivolta ai docenti' }
       : { state: 'not-relevant', classes: [], reason: 'Non risultano destinatari docenti' };
   }
-  if (ALL_PUPILS.test(text)) return { state: 'relevant', classes: [], reason: 'Comunicazione rivolta a tutti gli alunni' };
 
   const found = new Set([...text.toLocaleUpperCase('it-IT').matchAll(/\b([1-5])\s*(?:°|º|ª|\^)?\s*([A-Z])\b/g)].map(m => `${m[1]}${m[2]}`));
-  if (!found.size) return TEACHERS.test(text)
-    ? { state: 'not-relevant', classes: [], reason: 'Comunicazione rivolta ai docenti' }
-    : { state: 'verify', classes: [], reason: 'Destinatari non specificati con chiarezza' };
+  if (!found.size) {
+    if (ALL_PUPILS.test(text)) return { state: 'relevant', classes: [], reason: 'Comunicazione rivolta a tutti gli alunni' };
+    return TEACHERS.test(text)
+      ? { state: 'not-relevant', classes: [], reason: 'Comunicazione rivolta ai docenti' }
+      : { state: 'verify', classes: [], reason: 'Destinatari non specificati con chiarezza' };
+  }
   const matches = target.type === 'year'
     ? [...found].some(code => code.startsWith(target.value))
     : target.type === 'section'
