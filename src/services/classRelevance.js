@@ -5,29 +5,35 @@ export function normalizeClass(value = '') {
   return value.toLocaleUpperCase('it-IT').replace(/°|º|ª|\^/g, '').replace(/\s+/g, '').replace(/[^0-9A-Z]/g, '');
 }
 
-export function analyzeClassRelevance(text, selectedValue, targetType = 'class') {
-  if (targetType === 'teachers') {
+function inferTarget(value) {
+  const normalized = normalizeClass(value);
+  if (/^(DOCENTI|INSEGNANTI|PROFESSORI)$/.test(normalized)) return { type: 'teachers', value: normalized };
+  if (/^[1-5]$/.test(normalized)) return { type: 'year', value: normalized };
+  if (/^[A-Z]$/.test(normalized)) return { type: 'section', value: normalized };
+  return { type: 'class', value: normalized };
+}
+
+export function analyzeClassRelevance(text, selectedValue) {
+  const target = inferTarget(selectedValue);
+  if (!target.value) return { state: 'unconfigured', classes: [] };
+
+  if (target.type === 'teachers') {
     return TEACHERS.test(text)
       ? { state: 'relevant', classes: [], reason: 'Comunicazione rivolta ai docenti' }
       : { state: 'not-relevant', classes: [], reason: 'Non risultano destinatari docenti' };
   }
-  const current = normalizeClass(selectedValue);
-  if (!current) return { state: 'unconfigured', classes: [] };
   if (ALL_PUPILS.test(text)) return { state: 'relevant', classes: [], reason: 'Comunicazione rivolta a tutti gli alunni' };
   if (TEACHERS.test(text)) return { state: 'not-relevant', classes: [], reason: 'Comunicazione rivolta ai docenti, non alla classe selezionata' };
 
-  // Uppercase the source first: the class letter must end a word, so a date
-  // such as "5 maggio" cannot be mistaken for class 5M.
   const found = new Set([...text.toLocaleUpperCase('it-IT').matchAll(/\b([1-5])\s*(?:°|º|ª|\^)?\s*([A-Z])\b/g)].map(m => `${m[1]}${m[2]}`));
   if (!found.size) return { state: 'verify', classes: [], reason: 'Destinatari non specificati con chiarezza' };
-
-  let matches;
-  if (targetType === 'year') matches = [...found].some(code => code.startsWith(current));
-  else if (targetType === 'section') matches = [...found].some(code => code.endsWith(current));
-  else matches = found.has(current);
-
-  const labels = { year: `Riguarda le classi dell'anno ${current}`, section: `Riguarda la sezione ${current}`, class: `Riguarda la classe ${current}` };
+  const matches = target.type === 'year'
+    ? [...found].some(code => code.startsWith(target.value))
+    : target.type === 'section'
+      ? [...found].some(code => code.endsWith(target.value))
+      : found.has(target.value);
+  const labels = { year: `Riguarda le classi dell'anno ${target.value}`, section: `Riguarda la sezione ${target.value}`, class: `Riguarda la classe ${target.value}` };
   return matches
-    ? { state: 'relevant', classes: [...found], reason: labels[targetType] || labels.class }
+    ? { state: 'relevant', classes: [...found], reason: labels[target.type] }
     : { state: 'not-relevant', classes: [...found], reason: `Destinatari: ${[...found].join(', ')}` };
 }
