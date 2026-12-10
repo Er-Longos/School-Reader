@@ -48,7 +48,7 @@ function escapeHtml(value) { return value.replace(/[&<>"']/g, c => ({'&':'&amp;'
 function showDoc(doc) {
   currentDoc = doc;
   const events = extractEvents(doc.text);
-  const keyPoints = extractKeyPoints(doc.text);
+  const keyPoints = extractKeyPoints(doc.text, 3, events[0]);
   const relevance = analyzeClassRelevance(doc.text, selectedClass);
   const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div><button class="ics-button" data-event="${i}">Aggiungi al calendario</button></div>`).join('');

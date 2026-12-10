@@ -1,5 +1,5 @@
 const months = { gennaio: '01', febbraio: '02', marzo: '03', aprile: '04', maggio: '05', giugno: '06', luglio: '07', agosto: '08', settembre: '09', ottobre: '10', novembre: '11', dicembre: '12' };
-const ACTIVITY = /\b(riunione|incontro|visita|uscita|gita|assemblea|colloquio|esame|verifica|interrogazione|scadenza|consegna|pagamento|iscrizione|scrutinio|spettacolo|laboratorio|open\s*day|consiglio di classe|sospensione delle lezioni)\b(?:\s+(?:didattica|d'istruzione|scolastica|con le famiglie|di classe|della classe|per le classi|per gli alunni|per i docenti|dell'istituto))?/i;
+const ACTIVITY = /\b(riunione|incontro|visita|uscita|gita|assemblea|colloquio|esame|verifica|interrogazione|scadenza|prova(?:\s+preselettiva)?|consegna|pagamento|iscrizione|scrutinio|spettacolo|laboratorio|open\s*day|consiglio di classe|sospensione delle lezioni)\b(?:\s+(?:preselettiva|scritta|orale|pratica|didattica|d'istruzione|scolastica|con le famiglie|di classe|della classe|per le classi|per gli alunni|per i docenti|dell'istituto))?/i;
 const ACTION_HINT = /\b(?:si svolgerà|si terrà|è convocat[oa]|sono convocat[ei]|entro|scadenza|appuntamento|parteciperanno|inizio|termine|consegna)\b/i;
 
 function shortDescription(context) {
@@ -7,7 +7,7 @@ function shortDescription(context) {
   const activity = clean.match(ACTIVITY);
   if (!activity) return '';
   const tail = clean.slice(activity.index + activity[0].length);
-  const place = tail.match(/\b(?:presso|all'interno di|in|al|alla)\s+([^,.;!?]{2,38})/i);
+  const place = tail.match(/\b(?:presso|all'interno di|in(?!\s+oggetto\b)|al|alla)\s+([^,.;!?]{2,38})/i);
   return place ? place[0].replace(/[.,;:!?]+$/, '').trim().slice(0, 48) : '';
 }
 
