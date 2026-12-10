@@ -31,8 +31,8 @@ function nextDay(isoDate) {
 export function createCalendarFile({ event, documentName, description = '' }) {
   const uid = `${crypto.randomUUID()}@school-reader.local`;
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const summary = escapeIcs(documentName || 'Impegno scolastico');
-  const details = escapeIcs(description || event.context || documentName || '');
+  const summary = escapeIcs(event.title || 'Impegno scolastico');
+  const details = escapeIcs(description || event.description || '');
   const date = event.date.replaceAll('-', '');
   let timeLines;
   if (event.time) {

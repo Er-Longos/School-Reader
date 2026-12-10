@@ -9,16 +9,27 @@ import { downloadCalendarEvent } from './services/calendarExport.js';
 import { saveDocument, listDocuments, deleteDocument } from './database/storage.js';
 
 const app = document.querySelector('#app');
-app.innerHTML = `<main class="shell"><header class="top"><div class="brand"><img src="/icons/app.svg" alt=""><div><h1>School Reader</h1><p>Le comunicazioni scolastiche, anche offline</p></div></div><div class="top-actions"><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="Attiva tema scuro"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Tema scuro</span></button><div class="status" id="status">● Pronto</div></div></header><section class="class-profile" aria-labelledby="class-title"><div class="class-profile-copy"><h2 id="class-title">Classe di riferimento</h2><label for="class-input">Classe o destinatari da controllare</label></div><input id="class-input" type="text" maxlength="12" placeholder="Es. 3I, 5 o docenti" autocomplete="off" aria-describedby="class-help"><span id="class-help">Scrivi una classe (3I), un anno (5) o docenti. Impostazione salvata su questo dispositivo.</span></section><section class="drop" id="drop"><h2>Apri una circolare o uno screenshot</h2><p>PDF, immagini, DOCX, TXT, MD e HTML</p><button class="button" id="choose">Scegli un file</button><input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.docx,.txt,.md,.html,.htm" hidden><p class="hint">I file restano sul tuo dispositivo. Nessun caricamento online.</p></section><div class="notice" id="notice" role="status"></div><section class="layout"><aside class="panel"><h2>Documenti salvati</h2><div class="list" id="list"></div></aside><article class="panel" id="viewer"><h2>Anteprima</h2><p class="empty">Scegli un file: qui vedrai il testo estratto e le date individuate.</p></article></section></main>`;
+app.innerHTML = `<main class="shell"><header class="top"><div class="brand"><img src="/icons/app.svg" alt=""><div><h1>School Reader</h1><p>Le comunicazioni scolastiche, anche offline</p></div></div><div class="top-actions"><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="Attiva tema scuro"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Tema scuro</span></button><div class="status" id="status">● Pronto</div></div></header><section class="class-profile" aria-labelledby="class-title"><div class="class-profile-copy"><h2 id="class-title">Destinatari da controllare</h2><label for="target-type">Tipo di destinatario</label><select class="class-profile-select" id="target-type"><option value="teachers">Docenti</option><option value="class">Classe precisa</option><option value="section">Sezione</option><option value="year">Anno</option></select></div><input id="class-input" type="text" maxlength="12" placeholder="Inserisci il destinatario" autocomplete="off" aria-describedby="class-help"><span id="class-help">Scegli il tipo di destinatario e inserisci il valore. La preferenza resta su questo dispositivo.</span></section><section class="drop" id="drop"><h2>Apri una circolare o uno screenshot</h2><p>PDF, immagini, DOCX, TXT, MD e HTML</p><button class="button" id="choose">Scegli un file</button><input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.docx,.txt,.md,.html,.htm" hidden><p class="hint">I file restano sul tuo dispositivo. Nessun caricamento online.</p></section><div class="notice" id="notice" role="status"></div><section class="layout"><aside class="panel"><h2>Documenti salvati</h2><div class="list" id="list"></div></aside><article class="panel" id="viewer"><h2>Anteprima</h2><p class="empty">Scegli un file: qui vedrai il testo estratto e le date individuate.</p></article></section></main>`;
 const $ = s => document.querySelector(s);
 const status = $('#status');
 const say = message => { $('#notice').textContent = message; };
 const classInput = $('#class-input');
 const CLASS_KEY = 'school-reader.class';
+const CLASS_TYPE_KEY = 'school-reader.target-type';
 const THEME_KEY = 'school-reader.theme';
 let selectedClass = localStorage.getItem(CLASS_KEY) || '';
+let targetType = localStorage.getItem(CLASS_TYPE_KEY) || (selectedClass && normalizeClass(selectedClass) !== 'DOCENTI' ? 'class' : 'teachers');
 let currentDoc = null;
 classInput.value = selectedClass;
+const targetTypeInput = $('#target-type');
+targetTypeInput.value = targetType;
+function updateTargetInput() {
+  const teachers = targetType === 'teachers';
+  classInput.disabled = teachers;
+  classInput.placeholder = teachers ? 'Valore non richiesto' : 'Inserisci il destinatario';
+  $('#class-help').textContent = teachers ? 'Per i docenti non serve un valore. La preferenza resta su questo dispositivo.' : 'Inserisci il valore per la tipologia scelta. La preferenza resta su questo dispositivo.';
+}
+updateTargetInput();
 const themeButton = $('#theme-toggle');
 function setTheme(theme) {
   const dark = theme === 'dark';
@@ -47,18 +58,25 @@ function escapeHtml(value) { return value.replace(/[&<>"']/g, c => ({'&':'&amp;'
 function showDoc(doc) {
   currentDoc = doc;
   const events = extractEvents(doc.text);
-  const relevance = analyzeClassRelevance(doc.text, selectedClass);
-  const badge = relevance.state === 'relevant' ? `<p class="relevance relevant">✓ ${escapeHtml(relevance.reason)}</p>` : relevance.state === 'not-relevant' ? `<p class="relevance not-relevant">Non risulta indirizzata a ${escapeHtml(normalizeClass(selectedClass))}. ${escapeHtml(relevance.reason)}</p>` : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci la tua classe in alto per controllare i destinatari.</p>' : `<p class="relevance verify">Da verificare: ${escapeHtml(relevance.reason)}.</p>`;
-  const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br>${escapeHtml(e.description || e.context)}</div>${relevance.state === 'relevant' ? `<button class="ics-button" data-event="${i}">Aggiungi al calendario</button>` : ''}</div>`).join('');
+  const relevance = analyzeClassRelevance(doc.text, selectedClass, targetType);
+  const badge = relevance.state === 'relevant' ? `<p class="relevance relevant">✓ ${escapeHtml(relevance.reason)}</p>` : relevance.state === 'not-relevant' ? `<p class="relevance not-relevant">Non risulta indirizzata ai destinatari selezionati. ${escapeHtml(relevance.reason)}</p>` : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci i destinatari in alto per controllare la circolare.</p>' : `<p class="relevance verify">Da verificare: ${escapeHtml(relevance.reason)}.</p>`;
+  const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div>${relevance.state === 'relevant' ? `<button class="ics-button" data-event="${i}">Aggiungi al calendario</button>` : ''}</div>`).join('');
   $('#viewer').innerHTML = `<div class="reader-title"><h2>${escapeHtml(doc.name)}</h2><button class="delete" id="delete">Elimina</button></div>${badge}${events.length ? `<div class="events">${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}<div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div>`;
   $('#viewer').querySelectorAll('[data-event]').forEach(button => button.onclick = () => {
     const event = events[Number(button.dataset.event)];
-    const description = `${event.description || event.context}${selectedClass ? `\nDestinatari: ${normalizeClass(selectedClass)}` : ''}`;
+    const description = event.description || '';
     downloadCalendarEvent({ event, documentName: doc.name, description });
     say('Evento .ics scaricato. Aprilo o importalo nel calendario usando il tuo profilo istituzionale.');
   });
   $('#delete').onclick = async () => { await deleteDocument(doc.id); $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
 }
+
+targetTypeInput.addEventListener('change', () => {
+  targetType = targetTypeInput.value;
+  updateTargetInput();
+  localStorage.setItem(CLASS_TYPE_KEY, targetType);
+  if (currentDoc) showDoc(currentDoc);
+});
 
 classInput.addEventListener('input', () => {
   selectedClass = classInput.value.trim();
