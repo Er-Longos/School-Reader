@@ -40,19 +40,20 @@ themeButton.addEventListener('click', () => {
 async function refreshList() {
   const docs = await listDocuments();
   $('#list').innerHTML = docs.length ? docs.map(d => `<div class="doc" data-id="${d.id}"><strong>${escapeHtml(d.name)}</strong><small>${new Date(d.createdAt).toLocaleDateString('it-IT')}</small></div>`).join('') : '<p class="empty">I documenti che apri compariranno qui.</p>';
-  $('#list').querySelectorAll('.doc').forEach(el => el.onclick = () => showDoc(docs.find(d => d.id === el.dataset.id)));
+  $('#list').querySelectorAll('.doc').forEach(el => el.onclick = () => showDoc(docs.find(d => d.id === el.dataset.id), true));
 }
 
 function escapeHtml(value) { return value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-function showDoc(doc) {
+function showDoc(doc, scrollToViewer = false) {
   currentDoc = doc;
   const events = extractEvents(doc.text, selectedClass);
   const relevance = analyzeClassRelevance(doc.text, selectedClass);
   const keyPoints = relevance.state === 'not-relevant' ? [] : extractKeyPoints(doc.text, 3, events[0]);
   const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div><button class="ics-button" data-event="${i}">Aggiungi al calendario</button></div>`).join('');
-  $('#viewer').innerHTML = `<div class="reader-title"><h2>${escapeHtml(doc.name)}</h2><button class="delete" id="delete">Elimina</button></div>${badge}${events.length ? `<div class="events">${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>`;
+  $('#viewer').innerHTML = `<div class="reader-title"><h2>${escapeHtml(doc.name)}</h2><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events">${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}`;
+  if (scrollToViewer) $('#viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#viewer').querySelectorAll('[data-event]').forEach(button => button.onclick = () => {
     const event = events[Number(button.dataset.event)];
     const description = event.description || '';
@@ -81,7 +82,7 @@ async function openFile(file) {
     else if (['txt','md','html','htm'].includes(ext)) text = await readText(file);
     else throw new Error('Formato non supportato.');
     const doc = { id: crypto.randomUUID(), name: file.name, type: file.type || ext, text, createdAt: Date.now() };
-    await saveDocument(doc); await refreshList(); showDoc(doc);
+    await saveDocument(doc); await refreshList(); showDoc(doc, true);
     say(`Documento salvato solo su questo dispositivo. ${text.length ? `${text.length} caratteri estratti.` : 'Non è stato trovato testo.'}`);
   } catch (error) { say(`Errore: ${error.message}`); }
   finally { button.disabled = false; status.textContent = '● Pronto'; }
