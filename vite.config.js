@@ -18,7 +18,10 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,mjs,css,html,svg,woff2,wasm,gz}'],
-      maximumFileSizeToCacheInBytes: 10 * 1024 * 1024
+      maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+      cleanupOutdatedCaches: true,
+      skipWaiting: true,
+      clientsClaim: true
     }
   })]
 });

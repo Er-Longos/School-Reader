@@ -17,7 +17,9 @@ const say = message => { $('#notice').textContent = message; };
 const classInput = $('#class-input');
 const CLASS_KEY = 'school-reader.class';
 const THEME_KEY = 'school-reader.theme';
-let selectedClass = localStorage.getItem(CLASS_KEY) || '';
+const storageGet = key => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+const storageSet = (key, value) => { try { localStorage.setItem(key, value); } catch { /* il documento deve aprirsi anche senza salvataggio locale */ } };
+let selectedClass = storageGet(CLASS_KEY);
 let currentDoc = null;
 classInput.value = selectedClass;
 const themeButton = $('#theme-toggle');
@@ -30,26 +32,36 @@ function setTheme(theme) {
     ? '<span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">Tema chiaro</span>'
     : '<span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Tema scuro</span>';
 }
-setTheme(localStorage.getItem(THEME_KEY) || 'light');
+setTheme(storageGet(THEME_KEY) || 'light');
 themeButton.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem(THEME_KEY, next);
+  storageSet(THEME_KEY, next);
   setTheme(next);
 });
 
 async function refreshList() {
-  const docs = await listDocuments();
+  let docs = [];
+  try { docs = await listDocuments(); } catch { docs = []; }
   $('#list').innerHTML = docs.length ? docs.map(d => `<div class="doc" data-id="${d.id}"><strong>${escapeHtml(d.name)}</strong><small>${new Date(d.createdAt).toLocaleDateString('it-IT')}</small></div>`).join('') : '<p class="empty">I documenti che apri compariranno qui.</p>';
   $('#list').querySelectorAll('.doc').forEach(el => el.onclick = () => showDoc(docs.find(d => d.id === el.dataset.id), true));
 }
 
-function escapeHtml(value) { return value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function showDoc(doc, scrollToViewer = false) {
   currentDoc = doc;
-  const events = extractEvents(doc.text, selectedClass);
-  const relevance = analyzeClassRelevance(doc.text, selectedClass);
-  const keyPoints = relevance.state === 'not-relevant' ? [] : extractKeyPoints(doc.text, 3, events[0]);
+  let events = [];
+  let relevance = { state: 'verify' };
+  let keyPoints = [];
+  try {
+    events = extractEvents(doc.text, selectedClass);
+    relevance = analyzeClassRelevance(doc.text, selectedClass);
+    keyPoints = relevance.state === 'not-relevant' ? [] : extractKeyPoints(doc.text, 3, events[0]);
+  } catch {
+    // Anche se l'analisi fallisce, titolo e testo completo devono restare visibili.
+    events = [];
+    keyPoints = [];
+  }
   const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div><button class="ics-button" data-event="${i}">Aggiungi al calendario</button></div>`).join('');
   $('#viewer').innerHTML = `<div class="reader-title"><h2>${escapeHtml(doc.name)}</h2><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events">${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}`;
@@ -60,12 +72,12 @@ function showDoc(doc, scrollToViewer = false) {
     downloadCalendarEvent({ event, documentName: doc.name, description });
     say('Evento .ics scaricato. Aprilo o importalo nel calendario usando il tuo profilo istituzionale.');
   });
-  $('#delete').onclick = async () => { await deleteDocument(doc.id); $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
+  $('#delete').onclick = async () => { try { await deleteDocument(doc.id); } catch { /* già non salvato */ } $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
 }
 
 classInput.addEventListener('input', () => {
   selectedClass = classInput.value.trim();
-  localStorage.setItem(CLASS_KEY, selectedClass);
+  storageSet(CLASS_KEY, selectedClass);
   if (currentDoc) showDoc(currentDoc);
 });
 
@@ -81,9 +93,11 @@ async function openFile(file) {
     else if (ext === 'docx') text = await readDocx(file);
     else if (['txt','md','html','htm'].includes(ext)) text = await readText(file);
     else throw new Error('Formato non supportato.');
-    const doc = { id: crypto.randomUUID(), name: file.name, type: file.type || ext, text, createdAt: Date.now() };
-    await saveDocument(doc); await refreshList(); showDoc(doc, true);
-    say(`Documento salvato solo su questo dispositivo. ${text.length ? `${text.length} caratteri estratti.` : 'Non è stato trovato testo.'}`);
+    const doc = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`, name: file.name, type: file.type || ext, text: text || '', createdAt: Date.now() };
+    showDoc(doc, true);
+    let saved = true;
+    try { await saveDocument(doc); await refreshList(); } catch { saved = false; }
+    say(`${saved ? 'Documento salvato solo su questo dispositivo.' : 'Documento aperto, ma non salvato su questo dispositivo.'} ${doc.text.length ? `${doc.text.length} caratteri estratti.` : 'Non è stato trovato testo.'}`);
   } catch (error) { say(`Errore: ${error.message}`); }
   finally { button.disabled = false; status.textContent = '● Pronto'; }
 }
