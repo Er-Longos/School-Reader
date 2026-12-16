@@ -6,8 +6,17 @@ export async function readImage(file, onProgress = () => {}) {
     corePath: '/tesseract/tesseract-core-simd-lstm.wasm.js',
     langPath: '/tesseract/lang',
     gzip: true,
-    logger: status => { if (status.status === 'recognizing text') onProgress(Math.round((status.progress || 0) * 100)); }
+    logger: status => {
+      if (status.status === 'recognizing text') onProgress(Math.round((status.progress || 0) * 100));
+    }
   });
-  try { return (await worker.recognize(file)).data.text; }
-  finally { await worker.terminate(); }
+  try {
+    await worker.setParameters({
+      tessedit_pageseg_mode: '6',
+      preserve_interword_spaces: '1'
+    });
+    return (await worker.recognize(file)).data.text;
+  } finally {
+    await worker.terminate();
+  }
 }
