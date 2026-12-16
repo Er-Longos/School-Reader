@@ -1,13 +1,28 @@
 const DB_NAME = 'school-reader';
 const STORE = 'documents';
 
-function openDb() {
+function openRequest(version) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+    const request = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE, { keyPath: 'id' });
+      }
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+async function openDb() {
+  try {
+    return await openRequest(1);
+  } catch (error) {
+    // Una precedente anteprima può aver creato il database in versione 2:
+    // in quel caso lo riapriamo alla sua versione, senza perdere i documenti.
+    if (error?.name !== 'VersionError') throw error;
+    return openRequest();
+  }
 }
 
 export async function saveDocument(doc) {
