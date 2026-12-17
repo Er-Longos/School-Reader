@@ -1,5 +1,6 @@
 const DB_NAME = 'school-reader';
 const STORE = 'documents';
+const ACTIVITIES = 'calendarActivities';
 
 function openRequest(version) {
   return new Promise((resolve, reject) => {
@@ -8,22 +9,45 @@ function openRequest(version) {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE, { keyPath: 'id' });
       }
+      if (!request.result.objectStoreNames.contains(ACTIVITIES)) {
+        request.result.createObjectStore(ACTIVITIES, { keyPath: 'id' });
+      }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    request.onblocked = () => reject(new Error('Chiudi le altre schede di School Reader e riprova.'));
     request.onerror = () => reject(request.error);
   });
 }
 
 async function openDb() {
-  try {
-    return await openRequest(1);
-  } catch (error) {
-    // Una precedente anteprima può aver creato il database in versione 2:
-    // in quel caso lo riapriamo alla sua versione, senza perdere i documenti.
+  const db = await openRequest();
+  if (db.objectStoreNames.contains(ACTIVITIES)) return db;
+  // Mantiene gli archivi esistenti, anche quelli già creati con la versione 2.
+  const next = db.version + 1;
+  db.close();
+  try { return await openRequest(next); }
+  catch (error) {
     if (error?.name !== 'VersionError') throw error;
     return openRequest();
   }
 }
+
+async function activityStore(mode, operation) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ACTIVITIES, mode);
+    const request = operation(tx.objectStore(ACTIVITIES));
+    tx.oncomplete = () => { db.close(); resolve(request.result); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Operazione annullata.')); };
+  });
+}
+export const listCalendarActivities = () => activityStore('readonly', store => store.getAll());
+export const saveCalendarActivity = activity => activityStore('readwrite', store => store.put(activity));
+export const removeCalendarActivity = id => activityStore('readwrite', store => store.delete(id));
 
 export async function saveDocument(doc) {
   const db = await openDb();

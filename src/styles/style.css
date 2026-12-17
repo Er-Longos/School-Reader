@@ -47,3 +47,16 @@
 .agenda-place{font-size:12px;line-height:1.4}
 .agenda-item-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 @media(max-width:700px){.agenda{padding:14px}.agenda-layout{grid-template-columns:minmax(0,1fr)}.agenda-month,.agenda-list{padding:9px}}
+
+.calendar-event-actions,.agenda-toolbar,.agenda-modes{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.agenda-toolbar{justify-content:space-between;margin-bottom:12px}
+.agenda-toolbar .agenda-item-actions{margin-top:0}
+.agenda-modes .agenda-control[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.agenda-control:disabled{opacity:.63;cursor:default}
+.agenda-message{font-size:13px;color:var(--muted);margin:0 0 10px}
+.agenda-message:empty{display:none}
+.agenda-import-help{font-size:13px;color:var(--muted);margin-top:14px;line-height:1.55}
+.agenda-import-help summary{color:var(--accent-strong);font-weight:700;cursor:pointer}
+.agenda-import-help a{color:var(--accent-strong)}
+.calendar-event-actions .agenda-control{white-space:nowrap}
+@media(min-width:701px){.calendar-event-actions{justify-content:flex-end;flex:0 1 auto}}

@@ -23,6 +23,19 @@ export function monthGrid(month) {
   return dates;
 }
 
+export function fromNoticeEvent(event, doc) {
+  const sourceTitle = noticeTitle(doc.text, doc.name);
+  const title = event.title || sourceTitle;
+  const time = event.time || '';
+  const endTime = event.endTime || '';
+  const id = JSON.stringify([doc.id, event.date, time, endTime, event.type || 'notice']);
+  return { id, date: event.date, time, endTime, title, description: event.description || '',
+    sourceId: doc.id, sourceName: doc.name, sourceTitle };
+}
+
+export const sortActivities = events => [...events].sort((a, b) => a.date.localeCompare(b.date) ||
+  (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'it-IT'));
+
 export function collectSavedActivities(documents, selected = '') {
   const events = [];
   for (const doc of documents) {
@@ -32,12 +45,9 @@ export function collectSavedActivities(documents, selected = '') {
     // Per le tabelle vale il turno riconosciuto, che espande anche 2A-C a 2B.
     if (!matches.some(activity => activity.type === 'schedule')
       && analyzeClassRelevance(doc.text, selected).state === 'not-relevant') continue;
-    const sourceTitle = noticeTitle(doc.text, doc.name);
-    for (const activity of matches) {
-      events.push({ ...activity, sourceId: doc.id, sourceTitle, sourceName: doc.name, title: activity.title || sourceTitle });
-    }
+    for (const activity of matches) events.push(fromNoticeEvent(activity, doc));
   }
-  return events.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'it-IT'));
+  return sortActivities(events);
 }
 
 export function initialAgendaMonth(events, today = dateKey()) {

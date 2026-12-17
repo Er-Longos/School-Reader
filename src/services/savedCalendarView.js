@@ -1,17 +1,28 @@
-import { collectSavedActivities, dateKey, initialAgendaMonth, monthGrid, shiftMonth } from './savedAgenda.js';
+import { collectSavedActivities, dateKey, initialAgendaMonth, monthGrid, shiftMonth, sortActivities } from './savedAgenda.js';
 
 const formatMonth = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const formatDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' });
 const dateValue = iso => new Date(`${iso}T12:00:00Z`);
 const weekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
-export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
+export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRemove, onShare, shareAvailable }) {
   root.innerHTML = `
     <header class="agenda-header">
       <div><h2 id="agenda-title">Calendario delle attività</h2>
-      <p>Gli impegni delle circolari salvate su questo dispositivo.</p></div>
+      <p>Salva gli impegni sul sito oppure esportali per il calendario del telefono.</p></div>
       <button class="agenda-control" type="button" data-agenda-action="today">Oggi</button>
     </header>
+    <div class="agenda-toolbar">
+      <div class="agenda-modes" role="group" aria-label="Impegni da mostrare">
+        <button class="agenda-control" type="button" data-agenda-action="saved" aria-pressed="false">Salvati <span id="agenda-saved-count"></span></button>
+        <button class="agenda-control" type="button" data-agenda-action="notices" aria-pressed="false">Dalle circolari</button>
+      </div>
+      <div class="agenda-item-actions">
+        <button class="agenda-control" type="button" data-agenda-action="download-all">Scarica tutti (.ics)</button>
+        <button class="agenda-control" type="button" data-agenda-action="share-all" ${shareAvailable ? '' : 'hidden'}>Condividi .ics</button>
+      </div>
+    </div>
+    <p id="agenda-message" class="agenda-message" role="status"></p>
     <div class="agenda-layout">
       <div class="agenda-month">
         <div class="agenda-month-bar">
@@ -31,9 +42,19 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
         </div>
         <div id="agenda-items"></div>
       </div>
-    </div>`;
+    </div>
+    <details class="agenda-import-help">
+      <summary>Come importare sul telefono</summary>
+      <p><strong>iPhone:</strong> apri il file .ics con un’app compatibile. Puoi anche allegarlo a una mail e aprirlo da Mail per importarlo in Calendario.</p>
+      <p><strong>Google Calendar:</strong> importa il file da <a href="https://support.google.com/calendar/answer/37118?hl=it" target="_blank" rel="noopener noreferrer">Impostazioni → Importazione ed esportazione</a> sul computer. Gli eventi compariranno sul telefono con lo stesso account.</p>
+      <p>Il sito non sincronizza gli eventi automaticamente: l’import crea una copia nel calendario scelto.</p>
+    </details>`;
   let month = null;
   let day = null;
+  let mode = null;
+  let suggestions = [];
+  let saved = [];
+  let sourceIds = new Set();
   let activities = [];
   let visible = [];
   const query = selector => root.querySelector(selector);
@@ -44,6 +65,14 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
   const reset = query('[data-agenda-action="reset"]');
 
   function render() {
+    activities = mode === 'saved' ? saved : suggestions;
+    const savedIds = new Set(saved.map(event => event.id));
+    query('#agenda-saved-count').textContent = saved.length ? `(${saved.length})` : '';
+    for (const action of ['saved', 'notices']) {
+      query(`[data-agenda-action="${action}"]`).setAttribute('aria-pressed', String(mode === action));
+    }
+    query('[data-agenda-action="download-all"]').disabled = !activities.length;
+    query('[data-agenda-action="share-all"]').disabled = !activities.length;
     label.textContent = formatMonth.format(dateValue(`${month}-01`));
     const today = dateKey();
     const monthEvents = activities.filter(event => event.date.startsWith(month));
@@ -67,9 +96,10 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
       return `<li class="agenda-item"><p class="agenda-when"><time datetime="${event.date}">${escape(formatDay.format(dateValue(event.date)))}</time> <span>${hour}</span></p>
         <p class="agenda-event-title">${escape(event.title)}</p>
         ${event.description ? `<p class="agenda-place">${escape(event.description)}</p>` : ''}
-        <div class="agenda-item-actions"><button type="button" class="agenda-control" data-agenda-open="${index}" aria-label="Apri la circolare: ${escape(event.sourceTitle)}">Apri circolare</button>
+        <div class="agenda-item-actions">${sourceIds.has(event.sourceId) ? `<button type="button" class="agenda-control" data-agenda-open="${index}" aria-label="Apri la circolare: ${escape(event.sourceTitle)}">Apri circolare</button>` : ''}
+        ${mode === 'saved' ? `<button type="button" class="agenda-control" data-agenda-remove="${index}">Rimuovi dai salvati</button>` : `<button type="button" class="agenda-control" data-agenda-save="${index}" ${savedIds.has(event.id) ? 'disabled' : ''}>${savedIds.has(event.id) ? 'Già salvato' : 'Salva nel calendario'}</button>`}
         <button type="button" class="agenda-control" data-agenda-export="${index}" aria-label="Scarica .ics: ${escape(event.title)}">Scarica .ics</button></div></li>`;
-    }).join('')}</ul>` : `<p class="empty">${activities.length ? 'Non ci sono impegni in questo mese. Usa le frecce per cambiare mese.' : 'Non ci sono ancora impegni da mostrare. Apri una circolare con una data o controlla il destinatario selezionato.'}</p>`;
+    }).join('')}</ul>` : `<p class="empty">${activities.length ? 'Non ci sono impegni in questo mese. Usa le frecce per cambiare mese.' : (mode === 'saved' ? 'Non hai ancora salvato impegni. Apri una circolare o passa a “Dalle circolari” per aggiungerli.' : 'Non ci sono ancora impegni da mostrare. Apri una circolare con una data o controlla il destinatario selezionato.')}</p>`;
   }
 
   root.addEventListener('click', event => {
@@ -83,11 +113,25 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
     } else if (button.dataset.agendaOpen !== undefined) {
       const activity = visible[Number(button.dataset.agendaOpen)];
       if (activity) onOpen(activity.sourceId);
+    } else if (button.dataset.agendaSave !== undefined || button.dataset.agendaRemove !== undefined) {
+      const activity = visible[Number(button.dataset.agendaSave ?? button.dataset.agendaRemove)];
+      if (activity) (button.dataset.agendaSave !== undefined ? onSave : onRemove)(activity);
     } else if (button.dataset.agendaExport !== undefined) {
       const activity = visible[Number(button.dataset.agendaExport)];
       if (activity) onExport(activity);
     } else if (button.dataset.agendaAction) {
       const action = button.dataset.agendaAction;
+      if (action === 'download-all' || action === 'share-all') {
+        if (activities.length) {
+          if (action === 'download-all') onExport(activities, true);
+          else onShare(activities);
+        }
+        return;
+      }
+      if (action === 'saved' || action === 'notices') {
+        mode = action;
+        month = initialAgendaMonth(mode === 'saved' ? saved : suggestions);
+      }
       if (action === 'today') month = dateKey().slice(0, 7);
       if (action === 'prev' || action === 'next') month = shiftMonth(month, action === 'prev' ? -1 : 1);
       const oldDay = day;
@@ -98,14 +142,21 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport }) {
   });
 
   return {
-    update(documents, target, addedId) {
-      activities = collectSavedActivities(documents, target);
-      const added = addedId && activities.find(activity => activity.sourceId === addedId);
-      if (added) {
-        month = added.date.slice(0, 7);
+    message(text) {
+      query('#agenda-message').textContent = text;
+    },
+    update(documents, target, savedEvents, { addedId, activated } = {}) {
+      sourceIds = new Set(documents.map(doc => doc.id));
+      suggestions = collectSavedActivities(documents, target);
+      saved = sortActivities(savedEvents);
+      mode ??= saved.length ? 'saved' : 'notices';
+      const added = addedId && suggestions.find(activity => activity.sourceId === addedId);
+      if (activated || (added && !saved.length)) {
+        mode = activated ? 'saved' : 'notices';
+        month = (activated || added).date.slice(0, 7);
         day = null;
       }
-      month ??= initialAgendaMonth(activities);
+      month ??= initialAgendaMonth(mode === 'saved' ? saved : suggestions);
       render();
     }
   };
