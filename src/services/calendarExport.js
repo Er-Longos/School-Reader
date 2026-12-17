@@ -40,7 +40,9 @@ export function createCalendarFile({ event, documentName, description = '' }) {
     const [endHourValue, endMinuteValue] = event.endTime ? event.endTime.split(':').map(Number) : [hour, minute + 30];
     const endMinute = endMinuteValue;
     const endHour = endHourValue + Math.floor(endMinute / 60);
-    timeLines = `DTSTART;TZID=Europe/Rome:${date}T${pad(hour)}${pad(minute)}00\r\nDTEND;TZID=Europe/Rome:${date}T${pad(endHour % 24)}${pad(endMinute % 60)}00`;
+    const rollover = endHour >= 24 || endHour * 60 + endMinute % 60 < hour * 60 + minute;
+    const endDate = rollover ? nextDay(event.date) : date;
+    timeLines = `DTSTART;TZID=Europe/Rome:${date}T${pad(hour)}${pad(minute)}00\r\nDTEND;TZID=Europe/Rome:${endDate}T${pad(endHour % 24)}${pad(endMinute % 60)}00`;
   } else {
     timeLines = `DTSTART;VALUE=DATE:${date}\r\nDTEND;VALUE=DATE:${nextDay(event.date)}`;
   }

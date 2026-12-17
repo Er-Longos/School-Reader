@@ -1,60 +1,67 @@
 import * as pdfjs from 'pdfjs-dist';
-import { createWorker } from 'tesseract.js';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { createLocalOcr } from './imageReader.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 function extractPageText(items) {
-  const parts = [];
-  let previousY = null;
+  let text = '';
+  let previous;
   for (const item of items) {
-    const value = String(item.str || '').replace(/\s+/g, ' ').trim();
-    if (!value) continue;
-    const y = Number(item.transform?.[5]);
-    if (previousY !== null && Number.isFinite(y) && Math.abs(y - previousY) > 2.5) parts.push('\n');
-    else if (parts.length && !String(parts.at(-1)).endsWith(' ') && !String(parts.at(-1)).endsWith('\n')) parts.push(' ');
-    parts.push(value);
-    previousY = Number.isFinite(y) ? y : previousY;
-  }
-  return parts.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/\bO\s+GGETTO\s*:/gi, 'OGGETTO:').trim();
-}
-
-function needsOcr(text) {
-  if (text.replace(/\s/g, '').length < 45) return true;
-  const letters = (text.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) || []).length;
-  const weird = (text.match(/[�□■◆]/g) || []).length;
-  return letters < 35 || weird > Math.max(8, letters * 0.08);
-}
-
-export async function readPdf(file) {
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-  const pages = [];
-  let ocrWorker;
-  try {
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    let text = extractPageText(content.items);
-    if (needsOcr(text)) {
-      ocrWorker ||= await createWorker('ita', 1, {
-        workerPath: '/tesseract/worker.min.js',
-        corePath: '/tesseract/tesseract-core-simd-lstm.wasm.js',
-        langPath: '/tesseract/lang',
-        gzip: true
-      });
-      await ocrWorker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
-      const viewport = page.getViewport({ scale: 2 });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
-      const ocrText = (await ocrWorker.recognize(canvas)).data.text.trim();
-      if (ocrText.length > text.length) text = ocrText;
+    if (typeof item.str !== 'string' || !item.transform) continue;
+    const value = item.str.replace(/\s+/g, ' ');
+    const [x, y] = item.transform.slice(4, 6);
+    if (previous && !text.endsWith('\n')) {
+      const rowChanged = Math.abs(y - previous.y) > Math.max(2.5, (item.height || 0) * 0.4) || x < previous.x - 6;
+      if (rowChanged) text += '\n';
+      else if (x - (previous.x + previous.width) > Math.max(1, (item.height || 0) * 0.12) && !/\s$/.test(text) && !/^\s/.test(value)) text += ' ';
     }
-    pages.push(text);
+    text += value;
+    if (item.hasEOL && !text.endsWith('\n')) text += '\n';
+    previous = { x, y, width: item.width || 0 };
   }
+  return text.replace(/[ \t]+\n/g, '\n').trim();
+}
+
+function textQuality(text) {
+  return (text.match(/\p{L}/gu) || []).length - 4 * (text.match(/[�□■◆]/g) || []).length;
+}
+
+export async function readPdf(file, onProgress = () => {}) {
+  const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+  const pages = [];
+  let worker;
+  let pageNumber = 0;
+  try {
+    const pdf = await task.promise;
+    for (pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      let text = extractPageText((await page.getTextContent()).items);
+      if (textQuality(text) < 35 || text.replace(/\s/g, '').length < 45 || /[�□■◆]{2,}/.test(text)) {
+        const canvas = document.createElement('canvas');
+        try {
+          onProgress({ page: pageNumber });
+          worker ||= await createLocalOcr(percent => onProgress({ page: pageNumber, percent }));
+          const dimensions = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.5, 2500 / Math.max(dimensions.width, dimensions.height));
+          const viewport = page.getViewport({ scale });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+          const ocr = (await worker.recognize(canvas)).data.text.trim();
+          if (textQuality(ocr) > textQuality(text)) text = ocr;
+        } catch (error) {
+          if (!text.trim()) throw new Error(`OCR non riuscito alla pagina ${pageNumber}.`, { cause: error });
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+      }
+      pages.push(text);
+      page.cleanup();
+    }
+    return pages.join('\n\n');
   } finally {
-    if (ocrWorker) await ocrWorker.terminate();
+    try { if (worker) await worker.terminate(); }
+    finally { await task.destroy(); }
   }
-  return pages.join('\n\n');
 }

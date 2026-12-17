@@ -14,10 +14,13 @@ export default defineConfig({
       background_color: '#f4f7fb',
       display: 'standalone',
       start_url: '/',
-      icons: [{ src: '/icons/app.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }]
+      icons: [
+        { src: '/icons/app-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icons/app-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
+      ]
     },
     workbox: {
-      globPatterns: ['**/*.{js,mjs,css,html,svg,woff2,wasm,gz}'],
+      globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,wasm,gz}'],
       maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       cleanupOutdatedCaches: true,
       skipWaiting: true,

@@ -8,3 +8,42 @@
 
 .class-profile input,.class-profile-select{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}.class-profile input{font-weight:700;letter-spacing:.03em}.class-profile input:focus,.class-profile-select:focus{outline:3px solid color-mix(in srgb,var(--accent) 25%,transparent);border-color:var(--accent)}.class-profile input::placeholder{color:var(--faint);font-weight:450;letter-spacing:normal}.class-profile input:disabled{opacity:.6;cursor:not-allowed}
 .key-points{margin:18px 0;padding:16px 18px;border:1px solid var(--border);border-radius:13px;background:var(--surface-soft)}.key-points h3{margin:0 0 9px;font-size:15px;color:var(--text)}.key-points ul{display:grid;gap:7px;margin:0;padding-left:19px;color:var(--muted);font-size:13px;line-height:1.55}.full-text{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}.full-text summary{color:var(--accent-strong);font-size:13px;font-weight:650;cursor:pointer}.full-text .text{margin-top:10px}
+
+.reader-title > div { min-width: 0; }
+.reader-title h2, .source-filename { overflow-wrap: anywhere; }
+.source-filename { margin: .25rem 0 0; font-size: .85rem; opacity: .8; }
+
+.agenda{margin-top:22px;padding:22px}
+.agenda-header,.agenda-month-bar,.agenda-list-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.agenda-header{align-items:flex-start;margin-bottom:18px}
+.agenda-header h2{margin:0 0 5px}
+.agenda-header p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.agenda-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px}
+.agenda-month,.agenda-list{background:var(--surface-soft);border:1px solid var(--border);border-radius:13px;padding:12px;min-width:0}
+.agenda h3{margin:0;font-size:15px;text-transform:none}
+.agenda #agenda-month-label,.agenda #agenda-list-title{text-transform:capitalize}
+.agenda-list-header{min-height:38px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
+.agenda-control{border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--accent-strong);font-size:12px;font-weight:700;min-height:36px;padding:6px 10px;cursor:pointer}
+.agenda-control:hover{border-color:var(--accent);background:var(--accent-soft)}
+.agenda-control:focus-visible,.agenda-slot:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.agenda-month-bar .agenda-control{min-width:38px;font-size:21px;padding:2px 7px;line-height:1}
+.agenda-grid,.agenda-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.agenda-grid{margin-top:10px}
+.agenda-days{grid-column:1/-1}
+.agenda-weekday{text-align:center;color:var(--muted);font-size:11px;font-weight:650;padding:4px 0}
+.agenda-slot{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;min-width:0;min-height:43px;border:1px solid transparent;border-radius:8px;color:var(--muted);font-size:13px;line-height:1.1}
+.agenda-slot[aria-current="date"]{border-color:var(--accent-strong);color:var(--text);font-weight:750}
+.agenda-slot.has-activity{color:var(--accent-strong);background:var(--accent-soft);font-weight:740;cursor:pointer}
+.agenda-slot.has-activity:hover{border-color:var(--accent-strong)}
+.agenda-slot.has-activity[aria-pressed="true"]{background:var(--accent-strong);color:var(--surface)}
+.agenda-count{font-size:10px;font-weight:750}
+.agenda-items{padding:0;margin:0;list-style:none;display:grid;gap:8px}
+.agenda-item{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:10px;overflow-wrap:anywhere}
+.agenda-item p{margin:0}
+.agenda-item .agenda-when{font-size:12px;font-weight:700;color:var(--accent-strong);display:flex;flex-wrap:wrap;gap:3px 8px}
+.agenda-item .agenda-when:first-letter{text-transform:uppercase}
+.agenda-when span,.agenda-place{color:var(--muted)}
+.agenda-item .agenda-event-title{font-size:14px;font-weight:750;margin:4px 0}
+.agenda-place{font-size:12px;line-height:1.4}
+.agenda-item-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:700px){.agenda{padding:14px}.agenda-layout{grid-template-columns:minmax(0,1fr)}.agenda-month,.agenda-list{padding:9px}}

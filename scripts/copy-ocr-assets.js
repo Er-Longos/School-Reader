@@ -10,7 +10,8 @@ const language = join(root, 'node_modules', '@tesseract.js-data', 'ita', '4.0.0'
 
 mkdirSync(join(publicDir, 'lang'), { recursive: true });
 copyFileSync(worker, join(publicDir, 'worker.min.js'));
-copyFileSync(join(coreDir, 'tesseract-core-simd-lstm.wasm.js'), join(publicDir, 'tesseract-core-simd-lstm.wasm.js'));
-copyFileSync(join(coreDir, 'tesseract-core-simd-lstm.wasm'), join(publicDir, 'tesseract-core-simd-lstm.wasm'));
+for (const name of ['tesseract-core-simd.wasm.js', 'tesseract-core.wasm.js']) {
+  copyFileSync(join(coreDir, name), join(publicDir, name));
+}
 copyFileSync(language, join(publicDir, 'lang', 'ita.traineddata.gz'));
 console.log('OCR locale pronto (worker, motore e modello italiano).');

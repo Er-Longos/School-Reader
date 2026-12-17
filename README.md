@@ -1,35 +1,49 @@
 # School Reader
 
-Lettore PWA offline-first per circolari e documenti scolastici. Il progetto elabora i file nel browser e conserva testo e metadati in IndexedDB: non carica documenti su server.
+PWA per leggere le circolari del Belluzzi da Vinci, trovare le informazioni principali e trasferire gli impegni al calendario. Vercel serve l’app, non elabora né riceve i documenti.
 
-## Formati nella prima versione
+## Come si usa
 
-- PDF con testo selezionabile: PDF.js
-- PNG, JPG, WEBP, BMP e screenshot: Tesseract.js OCR in italiano
-- DOCX: Mammoth.js
-- TXT, MD e HTML: lettura nativa del browser
+1. Scarica una circolare da Argo o da Gmail e aprila in School Reader.
+2. Indica un destinatario (per esempio `2B` o `Docenti`). L’app mostra l’oggetto della circolare, i passaggi principali, il testo completo e le date riconosciute.
+3. Controlla la data sul documento, quindi scarica l’evento `.ics` e importalo nel calendario del tuo account istituzionale.
 
-Le date in formato numerico e italiano e gli orari `HH:MM` sono riconosciuti da regole JavaScript. Le informazioni principali usano frasi complete della circolare, ricomponendo anche l’oggetto quando va a capo. Worker OCR, motore WebAssembly e modello italiano vengono copiati nel build e messi nella cache PWA. Per PDF scannerizzati, il lettore prova prima il testo incorporato e applica OCR alle pagine prive di testo o con testo illeggibile.
+In fondo alla pagina, il calendario raccoglie gli impegni riconosciuti nelle circolari salvate e segue il destinatario scelto. Usa le frecce per cambiare mese e seleziona un giorno evidenziato per vedere gli impegni. Da lì puoi riaprire la circolare o scaricare l’evento. Funziona anche offline; se elimini una circolare, i suoi impegni spariscono dal calendario locale.
 
-## Avvio
+Argo e Gmail sono fonti dei file: questa versione non accede agli account, non legge automaticamente la posta e non sincronizza il calendario. Per il portale scolastico si può aggiungere un link alla PWA HTTPS; questa versione non modifica il portale.
+
+## Formati e lettura senza servizi di IA
+
+| Formato | Lettura |
+| --- | --- |
+| PDF con testo selezionabile | PDF.js, mantenendo le righe del testo |
+| PDF scannerizzato, PNG, JPG, WEBP, BMP | OCR classico in italiano (Tesseract.js, modalità `OEM.TESSERACT_ONLY`, non LSTM), nel browser |
+| Word `.docx` | Mammoth.js, mantenendo il testo delle celle; per i vecchi file `.doc` serve una conversione |
+| TXT, MD, HTML | Lettura locale; per HTML si estrae solo testo, senza aprire collegamenti o caricare immagini |
+
+Titolo, sintesi, destinatari e date sono ricavati con regole JavaScript. L’anno scritto nella data di un evento prevale; se manca, si usa come riferimento la data della circolare o, se non riconosciuta, quella d’importazione. Questa è una stima: controllare sempre date, orari e sigle. Scansioni poco nitide, scrittura a mano e impaginazioni complesse possono dare risultati incompleti.
+
+## PWA, dati e pubblicazione
+
+La PWA include un manifest e un service worker. Dopo il primo caricamento online e il completamento della cache, funzionano offline anche PDF.js e l’OCR. Il browser conserva sul dispositivo testo e metadati in IndexedDB; il pulsante **Elimina** rimuove il documento dall’archivio. I documenti non si sincronizzano tra dispositivi.
 
 ```bash
-npm install
+npm ci
+npm test
 npm run dev
+npm run build
+npm run preview
 ```
 
-Per generare il sito statico: `npm run build`; i file pubblicabili sono in `dist/`.
+Per provare il funzionamento offline usare il **build** con `npm run preview`, non il server di sviluppo. Aprire l’app online, attendere il service worker, disattivare la rete e provarne la riapertura, l’importazione di un’immagine e l’esportazione calendario.
+
+Su Vercel: preset Vite, comando `npm run build`, cartella di output `dist`. I push sul ramo della PR generano una preview separata dalla produzione.
 
 ## File principali
 
-- `index.html`: pagina iniziale dell’app.
-- `vite.config.js`: build Vite, service worker e manifest PWA.
-- `src/main.js`: interfaccia, import file e coordinamento.
-- `src/readers/`: estrattori per PDF, immagini, DOCX e testo.
-- `src/services/dateExtractor.js`: regole locali per date e orari.
-- `src/database/storage.js`: archivio locale IndexedDB.
-- `src/styles/style.css`: stile adattabile a mobile e desktop.
-
-## Vercel
-
-Collega la repository GitHub `School-Reader` a Vercel e usa il preset Vite, comando `npm run build` e cartella di output `dist`. L’hosting consegna i file dell’app; i documenti degli utenti vengono elaborati nel browser.
+- `src/main.js`: interfaccia, importazione e visualizzazione.
+- `src/readers/`: PDF, immagini, Word e testo.
+- `src/services/`: oggetto, sintesi, destinatari, date ed esportazione ICS.
+- `src/database/storage.js`: archivio locale.
+- `vite.config.js`: manifest e cache della PWA.
+- `test/circolari.test.js`: casi di regressione con circolari fittizie.

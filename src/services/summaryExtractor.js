@@ -1,3 +1,5 @@
+import { extractNoticeSubject as extractSubject, isNoticeSubjectLine } from './noticeTitle.js';
+
 // Informazioni principali estratte con regole locali.
 // Le frasi restano complete: niente tagli a metà e niente rimozione
 // di classi o destinatari che rompa il senso della frase.
@@ -22,30 +24,6 @@ function cleanInline(value = '') {
     .trim();
 }
 
-function linesOf(text) {
-  return String(text).replace(/\r/g, '').split('\n').map(line => cleanInline(line)).filter(Boolean);
-}
-
-function extractSubject(text) {
-  const lines = linesOf(text);
-  const index = lines.findIndex(line => /^oggetto\s*[:\-]?\s*/i.test(line));
-  if (index < 0) return '';
-  const parts = [lines[index].replace(/^oggetto\s*[:\-]?\s*/i, '').trim()];
-  // L'oggetto va spesso a capo: raccogli anche le righe successive,
-  // fermandoti quando inizia il corpo della circolare.
-  for (let i = index + 1; i < Math.min(lines.length, index + 4); i += 1) {
-    const line = lines[i];
-    if (!line || BOILERPLATE.test(line)) break;
-    if (/^(?:si comunica|si informa|si avvisa|con la presente|ai docenti|agli alunni|alle classi|destinatari|data|luogo|allegat[oi]|il dirigente|la dirigente)\b/i.test(line)) break;
-    if (/[.!?]$/.test(parts.at(-1)) || line.length > 130) break;
-    parts.push(line);
-  }
-  return cleanInline(parts.join(' '))
-    .replace(/\ba\.?\s*s\.?\s*\d{4}\s*\/\s*\d{4}\b/gi, '')
-    .replace(/[\s.]+$/, '')
-    .trim();
-}
-
 function eventPoint(event, text) {
   const subject = extractSubject(text);
   if (!event) return subject;
@@ -61,14 +39,14 @@ function eventPoint(event, text) {
 
 function bodyLines(text) {
   const lines = String(text).replace(/\r/g, '').split('\n').map(line => cleanInline(line));
-  const subjectIndex = lines.findIndex(line => /^oggetto\b/i.test(line));
+  const subjectIndex = lines.findIndex(isNoticeSubjectLine);
   const subject = extractSubject(text).toLocaleLowerCase('it-IT');
   const result = [];
   for (let i = subjectIndex >= 0 ? subjectIndex + 1 : 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^(?:il dirigente scolastico|la dirigente scolastica|il preside|cordiali saluti|distinti saluti)\b/i.test(line)) break;
     if (!line || BOILERPLATE.test(line)) continue;
-    if (subjectIndex >= 0 && i <= subjectIndex + 3 && subject.includes(line.toLocaleLowerCase('it-IT'))) continue;
+    if (subjectIndex >= 0 && i <= subjectIndex + 6 && subject.includes(line.toLocaleLowerCase('it-IT'))) continue;
     result.push(line);
   }
   return result;
@@ -100,7 +78,7 @@ function splitSentences(text) {
 
 function cleanSentence(sentence) {
   let clean = cleanInline(sentence)
-    .replace(/^(?:con la presente\s+)?(?:si comunica|si informa|si avvisa|si rende noto)(?:\s+(?:ai docenti|agli alunni|alle classi|a tutti gli alunni|a tutti i docenti))?\s+che,?\s+/i, '')
+    .replace(/^(?:con la presente\s+)?(?:si comunica|si informa|si avvisa|si rende noto)\s+che,?\s+/i, '')
     .trim();
   if (clean) clean = clean.charAt(0).toLocaleUpperCase('it-IT') + clean.slice(1);
   if (clean && !/[.!?]$/.test(clean)) clean += '.';
@@ -164,6 +142,7 @@ export function extractKeyPoints(text, maxPoints = 3, primaryEvent = null) {
       const sentenceTokens = tokens(sentence);
       let score = 0;
       if (ACTION.test(sentence)) score += 6;
+      if (/\b(?:entro|scadenza|non oltre)\b/i.test(sentence)) score += 4;
       if (DATE_OR_TIME.test(sentence)) score += 4;
       if (ACTIVITY.test(sentence)) score += 3;
       if (PLACE.test(sentence)) score += 2;

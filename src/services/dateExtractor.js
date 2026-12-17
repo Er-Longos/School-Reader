@@ -1,3 +1,5 @@
+import { extractNoticeSubject } from './noticeTitle.js';
+
 const months = { gennaio: '01', febbraio: '02', marzo: '03', aprile: '04', maggio: '05', giugno: '06', luglio: '07', agosto: '08', settembre: '09', ottobre: '10', novembre: '11', dicembre: '12' };
 const ACTIVITY = /\b(riunione|incontro|visita|uscita|gita|assemblea|colloquio|esame|verifica|interrogazione|scadenza|prova(?:\s+preselettiva)?|consegna|pagamento|iscrizione|scrutinio|spettacolo|laboratorio|open\s*day|consigli? di classe|sospensione delle lezioni|ritrovo|partenza|rientro)\b(?:\s+(?:preselettiva|scritta|orale|pratica|didattica|d'istruzione|scolastica|con le famiglie|di classe|della classe|per le classi|per gli alunni|per i docenti|dell'istituto))?/i;
 const ACTION_HINT = /\b(?:si svolgerà|si terrà|è convocat[oa]|sono convocat[ei]|entro|scadenza|appuntamento|parteciperanno|inizio|termine|consegna|ritrovo|partenza|rientro)\b/i;
@@ -19,20 +21,6 @@ function shortDescription(context) {
   return value;
 }
 
-function extractSubject(text) {
-  const lines = text.replace(/\r/g, '').split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const index = lines.findIndex(line => /^oggetto\s*[:\-]?\s*/i.test(line));
-  if (index < 0) return '';
-  const parts = [lines[index].replace(/^oggetto\s*[:\-]?\s*/i, '').trim()];
-  for (let i = index + 1; i < Math.min(lines.length, index + 4); i++) {
-    const line = lines[i];
-    if (/^(?:si comunica|si informa|si avvisa|con la presente|ai docenti|agli alunni|alle classi|destinatari|data|luogo|allegat[oi])\b/i.test(line)) break;
-    if (/[.!?]$/.test(parts.at(-1)) || line.length > 130) break;
-    parts.push(line);
-  }
-  return parts.join(' ').replace(/\ba\.?\s*s\.?\s*\d{4}\s*\/\s*\d{4}\b/gi, '').replace(/[\s.]+$/, '').trim();
-}
-
 function lineAt(text, index) {
   const start = text.lastIndexOf('\n', index) + 1;
   const end = text.indexOf('\n', index);
@@ -42,15 +30,32 @@ function lineAt(text, index) {
 function isIssuedDate(text, index) {
   if (index > 700) return false;
   const line = lineAt(text, index);
-  return /\b(?:prot(?:ocollo)?\.?\s*(?:n\.?|numero)?|data\s*:|circolare\s+(?:n|del))\b/i.test(line)
+  return /^(?:prot(?:ocollo)?\b|data\s*:|circolare\s+(?:n\.?\s*\d+|del)\b)/i.test(line)
     || /^[A-ZÀ-Ö][a-zà-öø-ÿ' -]+,\s*\d{1,2}\s+(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+\d{4}$/i.test(line);
 }
 
-function issuedYear(text) {
+function validDate(year, month, day) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function referenceDate(text, fallback) {
   const head = text.slice(0, 700);
-  const match = head.match(/\b\d{1,2}\s+(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+(\d{4})\b/i)
-    || head.match(/\b\d{1,2}[/.]\d{1,2}[/.](\d{4})\b/);
-  return match ? Number(match[1]) : new Date().getFullYear();
+  const pattern = new RegExp(
+    `\\b(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{1,2})[/.](\\d{1,2})[/.](\\d{4})|(\\d{1,2})\\s+(${Object.keys(months).join('|')})\\s+(\\d{4}))\\b`, 'gi'
+  );
+  for (const match of head.matchAll(pattern)) {
+    if (!isIssuedDate(text, match.index)) continue;
+    const year = Number(match[1] || match[6] || match[9]);
+    const month = Number(match[2] || match[5] || months[match[8]?.toLowerCase()]);
+    const day = Number(match[3] || match[4] || match[7]);
+    if (validDate(year, month, day)) return { year, month };
+  }
+  return { year: fallback.getFullYear(), month: fallback.getMonth() + 1 };
+}
+
+function validTime(hour, minute) {
+  return Number(hour) >= 0 && Number(hour) < 24 && Number(minute) >= 0 && Number(minute) < 60;
 }
 
 function sentenceAround(text, index) {
@@ -68,7 +73,7 @@ function extractScheduleEvents(text, selectedValue) {
   const weekday = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';
   const flat = text.replace(/\s+/g, ' ');
   const headings = [...flat.matchAll(new RegExp('\\b(\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4})\\s+' + weekday + '(?=\\s|$)', 'gi'))];
-  if (!headings.length) return null;
+  if (!headings.length || !/\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}/.test(flat.slice(headings[0].index))) return null;
 
   const isTeacher = /^(?:DOCENTI|INSEGNANTI|PROFESSORI)$/.test(normalizedTarget);
   const isYear = /^[1-5]$/.test(normalizedTarget);
@@ -83,16 +88,11 @@ function extractScheduleEvents(text, selectedValue) {
     const blockEnd = headings[i + 1]?.index ?? flat.length;
     const block = flat.slice(heading.index, blockEnd);
     const [day, month, rawYear] = heading[1].split(/[/.]/).map(Number);
-    let year = rawYear < 100 ? 2000 + rawYear : rawYear;
-    const weekdayText = heading[0].match(/[a-zà-ù]+$/i)?.[0].toLocaleLowerCase('it-IT').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const weekdayNames = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
-    const expectedWeekday = weekdayNames.indexOf(weekdayText);
-    if (expectedWeekday >= 0 && new Date(Date.UTC(year, month - 1, day)).getUTCDay() !== expectedWeekday) {
-      const correction = [year - 1, year + 1].find(candidate => new Date(Date.UTC(candidate, month - 1, day)).getUTCDay() === expectedWeekday);
-      if (correction) year = correction;
-    }
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (!validDate(year, month, day)) continue;
     const date = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
     for (const row of block.matchAll(rowPattern)) {
+      if (!validTime(row[1], row[2]) || !validTime(row[3], row[4])) continue;
       const codes = new Set();
       for (const code of row[5].toLocaleUpperCase('it-IT').matchAll(/\b([1-5])\s*([A-Z])(?:\s*[-–]\s*([A-Z]))?\b/g)) {
         const last = code[3] ? code[3].charCodeAt(0) : code[2].charCodeAt(0);
@@ -120,17 +120,16 @@ function extractScheduleEvents(text, selectedValue) {
   return events;
 }
 
-export function extractEvents(text, selectedValue = '') {
+export function extractEvents(text, selectedValue = '', importedAt = new Date()) {
   const scheduleEvents = extractScheduleEvents(text, selectedValue);
   if (scheduleEvents !== null) return scheduleEvents;
   const candidates = [];
-  const referenceYear = issuedYear(text);
+  const reference = referenceDate(text, importedAt);
   const add = (match, day, month, year) => {
     if (isIssuedDate(text, match.index)) return;
-    let finalYear = year ? (year < 100 ? 2000 + year : year) : referenceYear;
-    if (!year && month <= 8 && new Date().getMonth() + 1 >= 9) finalYear += 1;
-    const dateObject = new Date(Date.UTC(finalYear, month - 1, day));
-    if (dateObject.getUTCFullYear() !== finalYear || dateObject.getUTCMonth() !== month - 1 || dateObject.getUTCDate() !== day) return;
+    const rollover = reference.month >= 9 && month <= 8 && month < reference.month;
+    const finalYear = year ? (year < 100 ? 2000 + year : year) : reference.year + Number(rollover);
+    if (!validDate(finalYear, month, day)) return;
     const context = sentenceAround(text, match.index);
     const after = text.slice(match.index);
     const ending = after.search(/[.!?](?=\s|$)/);
@@ -151,6 +150,11 @@ export function extractEvents(text, selectedValue = '') {
   for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
     add(m, Number(m[3]), Number(m[2]), Number(m[1]));
   }
+  // Un giorno/mese numerico senza anno è comune nelle circolari. La barra
+  // evita di scambiare per data gli orari scritti con il punto.
+  for (const m of text.matchAll(/(?<![\d/.\-])\b(\d{1,2})\/(\d{1,2})\b(?![/.\-]\d)/g)) {
+    add(m, Number(m[1]), Number(m[2]), null);
+  }
   const italian = new RegExp(`\\b(\\d{1,2})\\s+(${Object.keys(months).join('|')})(?:\\s+(\\d{4}))?\\b`, 'gi');
   for (const m of text.matchAll(italian)) {
     add(m, Number(m[1]), Number(months[m[2].toLowerCase()]), m[3] ? Number(m[3]) : null);
@@ -158,12 +162,13 @@ export function extractEvents(text, selectedValue = '') {
 
   for (const candidate of candidates) {
     const range = candidate.context.match(/\b(?:dalle\s+(?:ore\s*)?)?(\d{1,2})[:.](\d{2})\s*(?:alle\s+(?:ore\s*)?|[-–])\s*(\d{1,2})[:.](\d{2})\b/i);
-    if (range) {
+    if (range && validTime(range[1], range[2]) && validTime(range[3], range[4])) {
       candidate.time = `${range[1].padStart(2, '0')}:${range[2]}`;
       candidate.endTime = `${range[3].padStart(2, '0')}:${range[4]}`;
       continue;
     }
     const times = [...candidate.context.matchAll(/\b(?:ore|alle|dalle)\s*(\d{1,2})(?:[:.](\d{2}))?\b/gi)]
+      .filter(m => validTime(m[1], m[2] || '00'))
       .map(m => `${m[1].padStart(2, '0')}:${m[2] || '00'}`);
     if (times.length) candidate.time = times[0];
     if (times.length > 1 && /\b(?:rientro|termine|fine)\b/i.test(candidate.context)) candidate.endTime = times.at(-1);
@@ -181,14 +186,14 @@ export function extractEvents(text, selectedValue = '') {
     return score(b) - score(a) || a.position - b.position;
   });
   const event = unique[0];
-  const subject = extractSubject(text);
+  const subject = extractNoticeSubject(text);
   const activity = event.context.match(ACTIVITY);
   return [{
     date: event.date,
     time: event.time || '',
     endTime: event.endTime || '',
     context: event.context,
-    title: subject && subject.length <= 95 ? subject
+    title: subject ? subject
       : activity ? activity[0].replace(/[.,;:!?]+$/, '') : 'Impegno scolastico',
     description: shortDescription(event.context)
   }];

@@ -1,0 +1,47 @@
+import { extractEvents } from './dateExtractor.js';
+import { analyzeClassRelevance } from './classRelevance.js';
+import { noticeTitle } from './noticeTitle.js';
+
+const pad = value => String(value).padStart(2, '0');
+export const monthKey = (year, month) => `${year}-${pad(month)}`;
+export const dateKey = (date = new Date()) => `${monthKey(date.getFullYear(), date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export function shiftMonth(month, offset) {
+  const [year, value] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, value - 1 + offset, 1));
+  return monthKey(date.getUTCFullYear(), date.getUTCMonth() + 1);
+}
+
+export function monthGrid(month) {
+  const [year, value] = month.split('-').map(Number);
+  const blanks = (new Date(Date.UTC(year, value - 1, 1)).getUTCDay() + 6) % 7;
+  const length = new Date(Date.UTC(year, value, 0)).getUTCDate();
+  const dates = Array.from({ length: Math.ceil((blanks + length) / 7) * 7 }, (_, index) => {
+    const day = index - blanks + 1;
+    return day > 0 && day <= length ? `${month}-${pad(day)}` : null;
+  });
+  return dates;
+}
+
+export function collectSavedActivities(documents, selected = '') {
+  const events = [];
+  for (const doc of documents) {
+    if (!doc?.text) continue;
+    const matches = extractEvents(doc.text, selected, new Date(doc.createdAt));
+    if (!matches.length) continue;
+    // Per le tabelle vale il turno riconosciuto, che espande anche 2A-C a 2B.
+    if (!matches.some(activity => activity.type === 'schedule')
+      && analyzeClassRelevance(doc.text, selected).state === 'not-relevant') continue;
+    const sourceTitle = noticeTitle(doc.text, doc.name);
+    for (const activity of matches) {
+      events.push({ ...activity, sourceId: doc.id, sourceTitle, sourceName: doc.name, title: activity.title || sourceTitle });
+    }
+  }
+  return events.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'it-IT'));
+}
+
+export function initialAgendaMonth(events, today = dateKey()) {
+  const thisMonth = today.slice(0, 7);
+  if (events.some(event => event.date.startsWith(thisMonth))) return thisMonth;
+  return (events.find(event => event.date >= today) || events.at(-1))?.date.slice(0, 7) || thisMonth;
+}

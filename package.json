@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/copy-ocr-assets.js && vite",
+    "test": "node --test",
     "build": "node scripts/copy-ocr-assets.js && vite build",
     "preview": "vite preview"
   },
