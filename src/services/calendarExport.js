@@ -78,15 +78,3 @@ export function downloadCalendarArchive(events, archive = false) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
-
-export function canShareCalendar() {
-  if (!globalThis.navigator?.share || !navigator.canShare || !globalThis.File) return false;
-  try { return navigator.canShare({ files: [new File([''], 'calendario.ics', { type: 'text/calendar' })] }); }
-  catch { return false; }
-}
-
-export function shareCalendarArchive(events, archive = false) {
-  const name = archive ? 'calendario-school-reader.ics' : fileName(events.length);
-  const file = new File([createCalendarArchive(events)], name, { type: 'text/calendar' });
-  return navigator.share({ files: [file], title: 'School Reader' });
-}

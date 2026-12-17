@@ -5,7 +5,7 @@ const formatDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'lon
 const dateValue = iso => new Date(`${iso}T12:00:00Z`);
 const weekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
-export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRemove, onShare, shareAvailable }) {
+export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRemove }) {
   root.innerHTML = `
     <header class="agenda-header">
       <div><h2 id="agenda-title">Calendario delle attività</h2>
@@ -19,7 +19,6 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
       </div>
       <div class="agenda-item-actions">
         <button class="agenda-control" type="button" data-agenda-action="download-all">Scarica tutti (.ics)</button>
-        <button class="agenda-control" type="button" data-agenda-action="share-all" ${shareAvailable ? '' : 'hidden'}>Condividi .ics</button>
       </div>
     </div>
     <p id="agenda-message" class="agenda-message" role="status"></p>
@@ -72,7 +71,6 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
       query(`[data-agenda-action="${action}"]`).setAttribute('aria-pressed', String(mode === action));
     }
     query('[data-agenda-action="download-all"]').disabled = !activities.length;
-    query('[data-agenda-action="share-all"]').disabled = !activities.length;
     label.textContent = formatMonth.format(dateValue(`${month}-01`));
     const today = dateKey();
     const monthEvents = activities.filter(event => event.date.startsWith(month));
@@ -121,11 +119,8 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
       if (activity) onExport(activity);
     } else if (button.dataset.agendaAction) {
       const action = button.dataset.agendaAction;
-      if (action === 'download-all' || action === 'share-all') {
-        if (activities.length) {
-          if (action === 'download-all') onExport(activities, true);
-          else onShare(activities);
-        }
+      if (action === 'download-all') {
+        if (activities.length) onExport(activities, true);
         return;
       }
       if (action === 'saved' || action === 'notices') {

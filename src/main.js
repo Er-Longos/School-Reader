@@ -8,7 +8,7 @@ import { noticeTitle } from './services/noticeTitle.js';
 import { extractKeyPoints } from './services/summaryExtractor.js';
 import { analyzeClassRelevance } from './services/classRelevance.js';
 import { makeSavedCalendar } from './services/savedCalendarView.js';
-import { canShareCalendar, downloadCalendarArchive, shareCalendarArchive } from './services/calendarExport.js';
+import { downloadCalendarArchive } from './services/calendarExport.js';
 import { fromNoticeEvent } from './services/savedAgenda.js';
 import { saveDocument, listDocuments, deleteDocument, listCalendarActivities, saveCalendarActivity, removeCalendarActivity } from './database/storage.js';
 
@@ -57,9 +57,7 @@ const calendar = makeSavedCalendar($('#saved-calendar'), {
   },
   onExport: exportEvents,
   onSave: saveActivity,
-  onRemove: removeActivity,
-  onShare: shareActivities,
-  shareAvailable: canShareCalendar()
+  onRemove: removeActivity
 });
 async function refreshList(addedId) {
   let docs = [];
@@ -82,13 +80,6 @@ function exportEvents(input, archive = false) {
   downloadCalendarArchive(events, archive);
   calendarMessage(archive ? `File .ics scaricato: ${events.length} ${events.length === 1 ? 'impegno' : 'impegni'}.`
     : 'Evento .ics scaricato. Puoi importarlo nella tua app calendario.');
-}
-
-async function shareActivities(events) {
-  try { await shareCalendarArchive(events, true); }
-  catch (error) {
-    if (error?.name !== 'AbortError') calendarMessage('Condivisione non disponibile. Usa “Scarica tutti (.ics)”.');
-  }
 }
 
 function syncSaveButtons() {
