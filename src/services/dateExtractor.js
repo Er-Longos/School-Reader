@@ -1,3 +1,4 @@
+import { normalizeClass, readClassCodes } from './classRelevance.js';
 import { extractNoticeSubject } from './noticeTitle.js';
 
 const months = { gennaio: '01', febbraio: '02', marzo: '03', aprile: '04', maggio: '05', giugno: '06', luglio: '07', agosto: '08', settembre: '09', ottobre: '10', novembre: '11', dicembre: '12' };
@@ -69,7 +70,7 @@ function sentenceAround(text, index) {
 
 
 function extractScheduleEvents(text, selectedValue) {
-  const normalizedTarget = String(selectedValue || '').toLocaleUpperCase('it-IT').replace(/°|º|ª|\^/g, '').replace(/\s+/g, '').replace(/[^0-9A-Z]/g, '');
+  const normalizedTarget = normalizeClass(selectedValue);
   const weekday = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';
   const flat = text.replace(/\s+/g, ' ');
   const headings = [...flat.matchAll(new RegExp('\\b(\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4})\\s+' + weekday + '(?=\\s|$)', 'gi'))];
@@ -93,11 +94,7 @@ function extractScheduleEvents(text, selectedValue) {
     const date = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
     for (const row of block.matchAll(rowPattern)) {
       if (!validTime(row[1], row[2]) || !validTime(row[3], row[4])) continue;
-      const codes = new Set();
-      for (const code of row[5].toLocaleUpperCase('it-IT').matchAll(/\b([1-5])\s*([A-Z])(?:\s*[-–]\s*([A-Z]))?\b/g)) {
-        const last = code[3] ? code[3].charCodeAt(0) : code[2].charCodeAt(0);
-        for (let letter = code[2].charCodeAt(0); letter <= last; letter++) codes.add(code[1] + String.fromCharCode(letter));
-      }
+      const codes = readClassCodes(row[5], { tableRow: true });
       const matches = isTeacher || (isYear ? [...codes].some(code => code.startsWith(normalizedTarget))
         : isSection ? [...codes].some(code => code.endsWith(normalizedTarget))
           : [...codes].includes(normalizedTarget));
