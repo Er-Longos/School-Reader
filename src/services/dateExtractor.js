@@ -70,6 +70,16 @@ function sentenceAround(text, index) {
 }
 
 
+// Una tabella oraria con date e fasce (es. calendario dei consigli di classe)
+// elenca le classi una per una: in quel caso decide la tabella, non le frasi
+// generiche come "tutte le classi".
+export function hasScheduleTable(text) {
+  const flat = String(text).replace(/\s+/g, ' ');
+  const weekday = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';
+  const first = new RegExp('\\b\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}\\s+' + weekday + '(?=\\s|$)', 'i').exec(flat);
+  return Boolean(first) && /\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}/.test(flat.slice(first.index));
+}
+
 function extractScheduleEvents(text, selectedValue) {
   const normalizedTarget = normalizeClass(selectedValue);
   const weekday = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';

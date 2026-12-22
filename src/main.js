@@ -3,7 +3,7 @@ import { readPdf } from './readers/pdfReader.js';
 import { readImage } from './readers/imageReader.js';
 import { readDocx } from './readers/docxReader.js';
 import { readText } from './readers/textReader.js';
-import { extractEvents } from './services/dateExtractor.js';
+import { extractEvents, hasScheduleTable } from './services/dateExtractor.js';
 import { noticeTitle } from './services/noticeTitle.js';
 import { extractKeyPoints } from './services/summaryExtractor.js';
 import { analyzeClassRelevance } from './services/classRelevance.js';
@@ -123,7 +123,9 @@ function showDoc(doc, scrollToViewer = false) {
   let keyPoints = [];
   try {
     events = extractEvents(doc.text, selectedClass, new Date(doc.createdAt));
-    relevance = events.some(event => event.type === 'schedule') ? { state: 'relevant' } : analyzeClassRelevance(doc.text, selectedClass);
+    if (events.some(event => event.type === 'schedule')) relevance = { state: 'relevant' };
+    else if (hasScheduleTable(doc.text) && selectedClass) relevance = { state: 'not-relevant' };
+    else relevance = analyzeClassRelevance(doc.text, selectedClass);
     keyPoints = relevance.state === 'not-relevant' ? [] : extractKeyPoints(doc.text, 3, events[0]);
   } catch {
     // Anche se l'analisi fallisce, titolo e testo completo devono restare visibili.

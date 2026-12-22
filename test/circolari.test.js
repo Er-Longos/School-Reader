@@ -89,3 +89,17 @@ Le classi 5I parteciperanno all'uscita didattica il giorno 18 gennaio 2027 alle 
   assert.equal(events.length, 1);
   assert.equal(events[0].date, '2027-01-18');
 });
+
+test('con una tabella dei turni decide la tabella, non "tutte le classi"', async () => {
+  const { hasScheduleTable } = await import('../src/services/dateExtractor.js');
+  const text = `Alle famiglie e agli alunni
+I Consigli di Classe sono convocati. o.d.g: tutte le classi: proposte di nuove adozioni.
+05/05/25 lunedì
+14.45 - 15.45 5A 5C-D 5G 5J
+17.45 - 18.45 5E 5I`;
+  assert.equal(hasScheduleTable(text), true);
+  assert.equal(extractEvents(text, '5I', new Date(2025, 3, 29)).length, 1);
+  assert.equal(extractEvents(text, 'Z', new Date(2025, 3, 29)).length, 0);
+  assert.equal(extractEvents(text, '2B', new Date(2025, 3, 29)).length, 0);
+  assert.equal(hasScheduleTable('Uscita didattica il 18 gennaio alle ore 8.30.'), false);
+});
