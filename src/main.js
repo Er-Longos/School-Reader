@@ -132,20 +132,86 @@ function showDoc(doc, scrollToViewer = false) {
   }
   const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   viewerActivities = events.map(event => fromNoticeEvent(event, doc));
-  const eventCards = events.map((e, i) => `<div class="event"><div><b>${escapeHtml(e.date)}${e.time ? ` · ${escapeHtml(e.time)}${e.endTime ? `–${escapeHtml(e.endTime)}` : ''}` : ''}</b><br><strong>${escapeHtml(e.title || "Impegno scolastico")}</strong>${e.description ? `<br>${escapeHtml(e.description)}` : ""}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Salva nel calendario</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`).join('');
-  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare.</p>${eventCards}</div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}`;
+  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare. Se qualcosa non torna, usa “Modifica”.</p><div id="event-list"></div></div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}`;
+  renderEventCards(doc, events);
   if (scrollToViewer) $('#viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $('#viewer').querySelectorAll('[data-event]').forEach(button => button.onclick = () => {
-    exportEvents(viewerActivities[Number(button.dataset.event)]);
-  });
-  $('#viewer').querySelectorAll('[data-save-event]').forEach(button => button.onclick = async () => {
+  $('#delete').onclick = async () => { try { await deleteDocument(doc.id); } catch { say('Impossibile eliminare il documento. Riprova.'); return; } currentDoc = null; $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
+}
+
+const short = (value, max = 170) => value.length > max ? `${value.slice(0, max).trim()}…` : value;
+const KIND_LABEL = { deadline: 'Scadenza', extra: 'Altra data' };
+
+function eventCardHtml(event, activity, i, editing) {
+  if (editing) {
+    return `<form class="event event-edit" data-edit-form="${i}"><div class="edit-grid">
+      <label>Titolo<input name="title" required maxlength="120" value="${escapeHtml(activity.title)}"></label>
+      <label>Data<input name="date" type="date" required value="${escapeHtml(activity.date)}"></label>
+      <label>Inizio<input name="time" type="time" value="${escapeHtml(activity.time)}"></label>
+      <label>Fine<input name="endTime" type="time" value="${escapeHtml(activity.endTime)}"></label>
+      <label class="wide">Luogo / note<input name="description" maxlength="160" value="${escapeHtml(activity.description)}"></label></div>
+      <div class="calendar-event-actions"><button type="submit" class="agenda-control">Applica</button><button type="button" class="agenda-control" data-cancel-edit="${i}">Annulla</button></div></form>`;
+  }
+  const kind = KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : '';
+  const when = `${escapeHtml(activity.date)}${activity.time ? ` · ${escapeHtml(activity.time)}${activity.endTime ? `–${escapeHtml(activity.endTime)}` : ''}` : ''}`;
+  const quote = event.context && event.type !== 'schedule' ? `<br><small class="evidence">Dal testo: “${escapeHtml(short(event.context))}”</small>` : '';
+  return `<div class="event"><div>${kind}<b>${when}</b><br><strong>${escapeHtml(activity.title || 'Impegno scolastico')}</strong>${activity.description ? `<br>${escapeHtml(activity.description)}` : ''}${quote}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Salva nel calendario</button><button type="button" class="agenda-control" data-edit-event="${i}">Modifica</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`;
+}
+
+function renderEventCards(doc, events, editingIndex = -1) {
+  const list = $('#event-list');
+  if (!list) return;
+  list.innerHTML = events.map((event, i) => eventCardHtml(event, viewerActivities[i], i, i === editingIndex)).join('');
+  list.querySelectorAll('[data-event]').forEach(button => button.onclick = () => exportEvents(viewerActivities[Number(button.dataset.event)]));
+  list.querySelectorAll('[data-save-event]').forEach(button => button.onclick = async () => {
     button.disabled = true;
     const activity = viewerActivities[Number(button.dataset.saveEvent)];
     if (activity) await saveActivity(activity);
     syncSaveButtons();
   });
+  list.querySelectorAll('[data-edit-event]').forEach(button => button.onclick = () => renderEventCards(doc, events, Number(button.dataset.editEvent)));
+  list.querySelectorAll('[data-cancel-edit]').forEach(button => button.onclick = () => renderEventCards(doc, events));
+  list.querySelectorAll('[data-edit-form]').forEach(form => form.onsubmit = e => {
+    e.preventDefault();
+    const i = Number(form.dataset.editForm);
+    const data = Object.fromEntries(new FormData(form));
+    if (data.endTime && data.time && data.endTime <= data.time) { say('L’ora di fine deve essere dopo quella di inizio.'); return; }
+    const old = viewerActivities[i];
+    const edited = { ...old, title: data.title.trim() || old.title, date: data.date, time: data.time || '', endTime: data.time ? (data.endTime || '') : '', description: data.description.trim() };
+    edited.id = JSON.stringify([doc.id, edited.date, edited.time, edited.endTime, events[i].type || 'notice', 'edited', i]);
+    viewerActivities[i] = edited;
+    say('Evento modificato: ricordati di salvarlo nel calendario.');
+    renderEventCards(doc, events);
+  });
   syncSaveButtons();
-  $('#delete').onclick = async () => { try { await deleteDocument(doc.id); } catch { say('Impossibile eliminare il documento. Riprova.'); return; } currentDoc = null; $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
+}
+
+function setupManualForm() {
+  const section = document.createElement('section');
+  section.className = 'panel manual';
+  section.innerHTML = `<details><summary>Aggiungi un evento a mano</summary>
+    <form id="manual-form" class="edit-grid manual-grid">
+      <label>Titolo<input name="title" required maxlength="120" placeholder="Es. Verifica di matematica"></label>
+      <label>Data<input name="date" type="date" required></label>
+      <label>Inizio<input name="time" type="time"></label>
+      <label>Fine<input name="endTime" type="time"></label>
+      <label class="wide">Luogo / note<input name="description" maxlength="160"></label>
+      <div class="wide"><button type="submit" class="agenda-control">Salva nel calendario</button></div>
+    </form></details>`;
+  $('#saved-calendar').before(section);
+  const form = section.querySelector('form');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    if (data.endTime && (!data.time || data.endTime <= data.time)) { calendarMessage('L’ora di fine deve essere dopo quella di inizio.'); return; }
+    const activity = {
+      id: `manual-${globalThis.crypto?.randomUUID?.() || Date.now()}`,
+      date: data.date, time: data.time || '', endTime: data.endTime || '',
+      title: data.title.trim(), description: data.description.trim(),
+      sourceId: 'manual', sourceName: 'Inserito a mano', sourceTitle: 'Inserito a mano'
+    };
+    await saveActivity(activity);
+    form.reset();
+  };
 }
 
 classInput.addEventListener('input', () => {
@@ -192,3 +258,4 @@ updateConnection();
 try { calendarEntries = await listCalendarActivities(); }
 catch (error) { calendarMessage(`Archivio del calendario non disponibile. ${error.message || ''}`); }
 await refreshList();
+setupManualForm();

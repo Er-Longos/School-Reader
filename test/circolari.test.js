@@ -67,3 +67,25 @@ test('La prima frase del corpo non finisce nel titolo', () => {
   const notice = 'Oggetto: Biblioteca\nLa visita si svolgerà il 20 marzo alle ore 09:00.';
   assert.equal(extractNoticeSubject(notice), 'Biblioteca');
 });
+
+test('una circolare può produrre più eventi: attività principale e scadenza', () => {
+  const text = `Circolare n. 91 - Rimini, 14 dicembre 2026
+Oggetto: Convocazione Collegio Docenti
+I docenti sono convocati per il giorno 20 dicembre 2026 alle ore 15.00 presso l'aula magna per il collegio docenti. Si ricorda di consegnare le programmazioni entro il 10 gennaio 2027.`;
+  const events = extractEvents(text, 'Docenti', new Date(2026, 11, 15));
+  assert.equal(events.length, 2);
+  assert.equal(events[0].date, '2026-12-20');
+  assert.equal(events[0].time, '15:00');
+  assert.equal(events[1].date, '2027-01-10');
+  assert.equal(events[1].type, 'deadline');
+  assert.match(events[1].title, /^Scadenza: consegnare le programmazioni/);
+});
+
+test('la data di protocollo non diventa un evento aggiuntivo', () => {
+  const text = `Prot. 1234 del 12 dicembre 2026
+Oggetto: Uscita didattica
+Le classi 5I parteciperanno all'uscita didattica il giorno 18 gennaio 2027 alle ore 8.30.`;
+  const events = extractEvents(text, '5I', new Date(2026, 11, 15));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].date, '2027-01-18');
+});

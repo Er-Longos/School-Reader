@@ -4,6 +4,7 @@ import { extractNoticeSubject } from './noticeTitle.js';
 const months = { gennaio: '01', febbraio: '02', marzo: '03', aprile: '04', maggio: '05', giugno: '06', luglio: '07', agosto: '08', settembre: '09', ottobre: '10', novembre: '11', dicembre: '12' };
 const ACTIVITY = /\b(riunione|incontro|visita|uscita|gita|assemblea|colloquio|esame|verifica|interrogazione|scadenza|prova(?:\s+preselettiva)?|consegna|pagamento|iscrizione|scrutinio|spettacolo|laboratorio|open\s*day|consigli? di classe|sospensione delle lezioni|ritrovo|partenza|rientro)\b(?:\s+(?:preselettiva|scritta|orale|pratica|didattica|d'istruzione|scolastica|con le famiglie|di classe|della classe|per le classi|per gli alunni|per i docenti|dell'istituto))?/i;
 const ACTION_HINT = /\b(?:si svolgerà|si terrà|è convocat[oa]|sono convocat[ei]|entro|scadenza|appuntamento|parteciperanno|inizio|termine|consegna|ritrovo|partenza|rientro)\b/i;
+const MAX_EXTRA_EVENTS = 4;
 const DEADLINE_HINT = /\b(?:entro|scadenza|termine ultimo|non oltre)\b/i;
 
 function shortDescription(context) {
@@ -184,14 +185,33 @@ export function extractEvents(text, selectedValue = '', importedAt = new Date())
   });
   const event = unique[0];
   const subject = extractNoticeSubject(text);
-  const activity = event.context.match(ACTIVITY);
-  return [{
-    date: event.date,
-    time: event.time || '',
-    endTime: event.endTime || '',
-    context: event.context,
-    title: subject ? subject
-      : activity ? activity[0].replace(/[.,;:!?]+$/, '') : 'Impegno scolastico',
-    description: shortDescription(event.context)
-  }];
+  const toEvent = (item, extra = {}) => {
+    const activity = item.context.match(ACTIVITY);
+    return {
+      date: item.date,
+      time: item.time || '',
+      endTime: item.endTime || '',
+      context: item.context,
+      title: activity ? activity[0].replace(/[.,;:!?]+$/, '') : 'Impegno scolastico',
+      description: shortDescription(item.context),
+      ...extra
+    };
+  };
+  const main = toEvent(event);
+  if (subject) main.title = subject;
+  if (event.deadline) main.type = 'deadline';
+  // Oltre all'impegno principale vengono proposte le altre date che hanno
+  // un contesto chiaro: scadenze ("entro il ...") o attività riconoscibili.
+  const extras = unique.slice(1)
+    .filter(item => item.date !== event.date || item.deadline !== event.deadline)
+    .filter(item => item.deadline || ACTIVITY.test(item.context))
+    .slice(0, MAX_EXTRA_EVENTS)
+    .map(item => {
+      if (!item.deadline) return toEvent(item, { type: 'extra' });
+      const what = item.context.match(ACTIVITY);
+      const verb = item.context.match(/\b(?:consegnare|inviare|restituire|compilare|presentare|versare|caricare|comunicare)\s+[^,.;]{3,50}?(?=\s+(?:entro|non oltre)\b)/i);
+      const label = what ? what[0].replace(/[.,;:!?]+$/, '') : verb ? verb[0].trim() : (subject || 'Impegno scolastico');
+      return toEvent(item, { type: 'deadline', title: `Scadenza: ${label}` });
+    });
+  return [main, ...extras].sort((a, b) => a === main ? -1 : b === main ? 1 : a.date.localeCompare(b.date));
 }
