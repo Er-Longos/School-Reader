@@ -37,7 +37,7 @@ function eventLines(event, stamp) {
   const description = escapeIcs(event.description || '');
   const date = event.date.replaceAll('-', '');
   let times;
-  if (event.time) {
+  if (event.time && !(event.endDate && event.endDate > event.date)) {
     const [hour, minute] = event.time.split(':').map(Number);
     const startMinutes = hour * 60 + minute;
     const endMinutes = event.endTime
@@ -48,7 +48,9 @@ function eventLines(event, stamp) {
     times = [`DTSTART;TZID=Europe/Rome:${date}T${pad(hour)}${pad(minute)}00`,
       `DTEND;TZID=Europe/Rome:${endDate}T${pad(Math.floor(endMinutes / 60) % 24)}${pad(endMinutes % 60)}00`];
   } else {
-    times = [`DTSTART;VALUE=DATE:${date}`, `DTEND;VALUE=DATE:${nextDay(event.date)}`];
+    // Periodo di più giorni (es. "dal 7 al 19 gennaio"): evento a giornata intera.
+    const last = event.endDate && event.endDate > event.date ? event.endDate : event.date;
+    times = [`DTSTART;VALUE=DATE:${date}`, `DTEND;VALUE=DATE:${nextDay(last)}`];
   }
   return ['BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, ...times, `SUMMARY:${summary}`, `DESCRIPTION:${description}`, 'END:VEVENT'];
 }

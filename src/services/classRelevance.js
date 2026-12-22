@@ -1,5 +1,5 @@
-const ALL_PUPILS = /\b(?:a\s+)?(?:tutte\s+le\s+classi|tutti\s+gli\s+alunni|tutti\s+gli\s+studenti|tutta\s+la\s+scuola|tutte\s+le\s+sezioni|l'intero\s+istituto|intero\s+istituto)\b/i;
-const TEACHERS = /\b(?:a\s+)?(?:tutti\s+i\s+docenti|tutto\s+il\s+personale\s+docente|ai\s+docenti|per\s+i\s+docenti|docenti)\b/i;
+const ALL_PUPILS = /\b(?:a\s+)?(?:alle\s+studentesse\s+e\s+(?:agli\s+)?studenti(?!\s+(?:interessat|(?:delle|della|del|di)\b))|tutte\s+le\s+classi|tutti\s+gli\s+alunni|tutti\s+gli\s+studenti|tutta\s+la\s+scuola|tutte\s+le\s+sezioni|l'intero\s+istituto|intero\s+istituto)\b/i;
+const TEACHERS = /\b(?:a\s+)?(?:tutti\s+i\s+docenti|tutto\s+il\s+personale\s+docente|al\s+personale\s+scolastico|ai\s+docenti|per\s+i\s+docenti|docenti)\b/i;
 const STUDENT_SCOPE = /\b(?:student(?:i|esse)|alunn[ie]|class[ei])\b/i;
 const NUMBERS = { I: '1', II: '2', III: '3', IV: '4', V: '5' };
 const PREFIX = /\bclass[ei]\b[ \t]*[:.\-–]?[ \t]*/gi;
@@ -89,7 +89,11 @@ export function readClassCodes(text, { tableRow = false } = {}) {
       }
     }
   }
-  for (const match of source.toUpperCase().matchAll(/\b([1-5])[ \t]*[°ºª^]?[ \t]*([A-Z])(?:[ \t]*[-–][ \t]*([A-Z]))?\b/g)) addCode(numeric, match, false);
+  // Solo lettere maiuscole, oppure minuscole attaccate al numero ("5i"):
+  // "linee 4 e 11" non è la classe 4E.
+  for (const match of source.matchAll(/\b([1-5])(?:[ \t]*[°ºª^]?[ \t]*([A-Z])|([a-z]))(?:[ \t]*[-–][ \t]*([A-Z]))?(?![\p{L}\p{N}])/gu)) {
+    addCode(numeric, [match[0], match[1], (match[2] || match[3]).toUpperCase(), match[4]], false);
+  }
   return explicit.size >= 1 ? explicit : numeric;
 }
 

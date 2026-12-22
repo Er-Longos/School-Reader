@@ -33,7 +33,9 @@ function isIssuedDate(text, index) {
   if (index > 700) return false;
   const line = lineAt(text, index);
   return /^(?:prot(?:ocollo)?\b|data\s*:|circolare\s+(?:n\.?\s*\d+|del)\b)/i.test(line)
-    || /^[A-ZÀ-Ö][a-zà-öø-ÿ' -]+,\s*\d{1,2}\s+(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+\d{4}$/i.test(line);
+    || /^[A-ZÀ-Ö][a-zà-öø-ÿ' -]+,\s*\d{1,2}\s+(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+\d{4}$/i.test(line)
+    // "Rimini, 12/12/2026": luogo e data di emissione in formato numerico
+    || /^[A-ZÀ-Ö][A-Za-zà-öø-ÿ' -]+,\s*(?:il\s+)?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(line);
 }
 
 function validDate(year, month, day) {
@@ -69,6 +71,43 @@ function sentenceAround(text, index) {
   return text.slice(start, end).replace(/\s+/g, ' ').trim();
 }
 
+
+const MONTHS = Object.keys(months).join('|');
+const WEEKDAY = '(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)';
+const MONTH_NAMES = Object.keys(months);
+
+function isoDate(year, month, day) {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+// "dal 7 al 19 gennaio 2027", "dall'11 al 18 febbraio 2027",
+// "da giovedì 24 dicembre a mercoledì 6 gennaio": periodi con inizio e fine.
+function extractRanges(text, reference) {
+  const flat = text.replace(/\s+/g, ' ');
+  const pattern = new RegExp(
+    `\\b(?:dal|dall['’]|da)\\s*(?:${WEEKDAY}\\s+)?(\\d{1,2})(?:\\s+(${MONTHS}))?(?:\\s+(\\d{4}))?\\s+(?:al|all['’]|a)\\s*(?:${WEEKDAY}\\s+)?(\\d{1,2})\\s+(${MONTHS})(?:\\s+(\\d{4}))?`, 'gi');
+  const found = [];
+  for (const m of flat.matchAll(pattern)) {
+    const endMonth = Number(months[m[5].toLowerCase()]);
+    const startMonth = m[2] ? Number(months[m[2].toLowerCase()]) : endMonth;
+    const rollover = reference.month >= 9 && endMonth <= 8 && endMonth < reference.month;
+    const endYear = m[6] ? Number(m[6]) : reference.year + Number(rollover);
+    const startYear = m[3] ? Number(m[3]) : (startMonth > endMonth ? endYear - 1 : endYear);
+    const start = isoDate(startYear, startMonth, Number(m[1]));
+    const end = isoDate(endYear, endMonth, Number(m[4]));
+    if (!validDate(startYear, startMonth, Number(m[1])) || !validDate(endYear, endMonth, Number(m[4])) || end <= start) continue;
+    const label = `${Number(m[4])} ${MONTH_NAMES[endMonth - 1]} ${endYear}`;
+    found.push({ date: start, endDate: end, context: sentenceAround(flat, m.index), label });
+  }
+  return found;
+}
+
+// Se la frase della data non ha un orario, usa il primo "ore 7:52" del testo
+// (tipico degli elenchi "Programma").
+function firstProgramTime(text) {
+  const match = /\bore\s*(\d{1,2})[:.](\d{2})\b/i.exec(text);
+  return match && validTime(match[1], match[2]) ? `${match[1].padStart(2, '0')}:${match[2]}` : '';
+}
 
 // Una tabella oraria con date e fasce (es. calendario dei consigli di classe)
 // elenca le classi una per una: in quel caso decide la tabella, non le frasi
@@ -210,6 +249,20 @@ export function extractEvents(text, selectedValue = '', importedAt = new Date())
   const main = toEvent(event);
   if (subject) main.title = subject;
   if (event.deadline) main.type = 'deadline';
+  if (!main.time) main.time = firstProgramTime(text);
+  // Periodi ("dal 7 al 19 gennaio"): se iniziano nella data principale ne
+  // completano la descrizione, altrimenti diventano eventi a parte.
+  const rangeEvents = [];
+  for (const range of extractRanges(text, reference)) {
+    const note = `fino al ${range.label}`;
+    if (range.date === main.date && !main.endDate) {
+      main.endDate = range.endDate;
+      main.description = [main.description, note].filter(Boolean).join(' · ');
+    } else {
+      rangeEvents.push({ date: range.date, endDate: range.endDate, time: '', endTime: '', context: range.context,
+        title: subject || 'Periodo', description: note, type: 'range' });
+    }
+  }
   // Oltre all'impegno principale vengono proposte le altre date che hanno
   // un contesto chiaro: scadenze ("entro il ...") o attività riconoscibili.
   const extras = unique.slice(1)
@@ -223,5 +276,7 @@ export function extractEvents(text, selectedValue = '', importedAt = new Date())
       const label = what ? what[0].replace(/[.,;:!?]+$/, '') : verb ? verb[0].trim() : (subject || 'Impegno scolastico');
       return toEvent(item, { type: 'deadline', title: `Scadenza: ${label}` });
     });
-  return [main, ...extras].sort((a, b) => a === main ? -1 : b === main ? 1 : a.date.localeCompare(b.date));
+  const taken = new Set([main.date, ...extras.map(item => item.date)]);
+  const all = [main, ...extras, ...rangeEvents.filter(item => !taken.has(item.date))];
+  return all.sort((a, b) => a === main ? -1 : b === main ? 1 : a.date.localeCompare(b.date));
 }

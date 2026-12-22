@@ -1,8 +1,10 @@
+import { CATEGORIES } from './categories.js';
 import { collectSavedActivities, dateKey, initialAgendaMonth, monthGrid, shiftMonth, sortActivities } from './savedAgenda.js';
 
 const formatMonth = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const formatDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' });
 const dateValue = iso => new Date(`${iso}T12:00:00Z`);
+const categoryLabel = Object.fromEntries(CATEGORIES.map(category => [category.id, category.label]));
 const weekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRemove }) {
@@ -91,8 +93,8 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
     visible = day ? monthEvents.filter(event => event.date === day) : monthEvents;
     rowsEl.innerHTML = visible.length ? `<ul class="agenda-items">${visible.map((event, index) => {
       const hour = event.time ? `${escape(event.time)}${event.endTime ? `–${escape(event.endTime)}` : ''}` : 'Orario non indicato';
-      return `<li class="agenda-item"><p class="agenda-when"><time datetime="${event.date}">${escape(formatDay.format(dateValue(event.date)))}</time> <span>${hour}</span></p>
-        <p class="agenda-event-title">${escape(event.title)}</p>
+      return `<li class="agenda-item"><p class="agenda-when"><time datetime="${event.date}">${escape(formatDay.format(dateValue(event.date)))}</time>${event.endDate ? ` → <time datetime="${event.endDate}">${escape(formatDay.format(dateValue(event.endDate)))}</time>` : ''} <span>${hour}</span></p>
+        <p class="agenda-event-title">${event.category && categoryLabel[event.category] ? `<span class="kind kind-${escape(event.category)}">${escape(categoryLabel[event.category])}</span> ` : ''}${escape(event.title)}</p>
         ${event.description ? `<p class="agenda-place">${escape(event.description)}</p>` : ''}
         <div class="agenda-item-actions">${sourceIds.has(event.sourceId) ? `<button type="button" class="agenda-control" data-agenda-open="${index}" aria-label="Apri la circolare: ${escape(event.sourceTitle)}">Apri circolare</button>` : ''}
         ${mode === 'saved' ? `<button type="button" class="agenda-control" data-agenda-remove="${index}">Rimuovi dai salvati</button>` : `<button type="button" class="agenda-control" data-agenda-save="${index}" ${savedIds.has(event.id) ? 'disabled' : ''}>${savedIds.has(event.id) ? 'Già salvato' : 'Salva nel calendario'}</button>`}

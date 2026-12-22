@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { categorize } from '../src/services/categories.js';
+import { upcomingActivities, daysFrom, countdownLabel } from '../src/services/upcoming.js';
+import { filterDocuments } from '../src/services/search.js';
+import { createBackup, parseBackup } from '../src/services/backup.js';
+import { createCalendarArchive } from '../src/services/calendarExport.js';
+import { fromNoticeEvent } from '../src/services/savedAgenda.js';
+
+test('categorie: parole chiave per tipo di impegno', () => {
+  assert.equal(categorize('Visita al Tecnopolo di Rimini').id, 'trip');
+  assert.equal(categorize('Convocazione Consigli di Classe').id, 'meeting');
+  assert.equal(categorize('Sospensione attività didattiche – Festività natalizie').id, 'closure');
+  assert.equal(categorize('consegnare le programmazioni entro il 10 gennaio').id, 'deadline');
+  assert.equal(categorize('Qualcosa di vario').id, 'other');
+});
+
+test('prossimi impegni: ordine, orizzonte e conto alla rovescia', () => {
+  const list = [
+    { id: 'a', date: '2026-12-30', title: 'A' }, { id: 'b', date: '2026-12-22', title: 'B' },
+    { id: 'c', date: '2026-12-01', title: 'passato' }, { id: 'd', date: '2027-03-01', title: 'lontano' },
+    { id: 'e', date: '2026-12-20', endDate: '2027-01-06', title: 'in corso' }
+  ];
+  const result = upcomingActivities(list, '2026-12-22', 30);
+  assert.deepEqual(result.map(item => item.activity.id), ['e', 'b', 'a']);
+  assert.equal(result[0].label, 'in corso');
+  assert.equal(result[1].label, 'oggi');
+  assert.equal(result[2].label, 'tra 8 giorni');
+  assert.equal(daysFrom('2026-12-31', '2027-01-01'), 1);
+  assert.equal(countdownLabel(1), 'domani');
+});
+
+test('ricerca: ignora accenti e maiuscole e richiede tutte le parole', () => {
+  const docs = [{ id: 1, name: 'a.pdf', text: 'Visita al Tecnopolo di Rimini' }, { id: 2, name: 'b.pdf', text: 'Sospensione attività didattiche' }];
+  assert.deepEqual(filterDocuments(docs, 'ATTIVITA didattiche').map(doc => doc.id), [2]);
+  assert.deepEqual(filterDocuments(docs, 'tecnopolo rimini').map(doc => doc.id), [1]);
+  assert.equal(filterDocuments(docs, '').length, 2);
+});
+
+test('backup: round trip e rifiuto di file non validi', () => {
+  const docs = [{ id: 'd1', name: 'x.pdf', text: 'ciao', createdAt: 1 }];
+  const acts = [{ id: 'a1', date: '2027-01-07', title: 'Evento' }, { id: 'rotto', date: 'ieri', title: 'x' }];
+  const restored = parseBackup(createBackup(docs, acts));
+  assert.equal(restored.documents.length, 1);
+  assert.equal(restored.activities.length, 1);
+  assert.equal(restored.skipped, 1);
+  assert.throws(() => parseBackup('non json'), /non è un backup valido/);
+  assert.throws(() => parseBackup('{"app":"altro"}'), /non è un backup di School Reader/);
+});
+
+test('ICS: un periodo diventa un evento di più giorni a giornata intera', async () => {
+  const text = await createCalendarArchive([{ id: 'p', date: '2026-12-24', endDate: '2027-01-06', time: '', title: 'Sospensione' }]).text();
+  assert.match(text, /DTSTART;VALUE=DATE:20261224/);
+  assert.match(text, /DTEND;VALUE=DATE:20270107/);
+});
+
+test('fromNoticeEvent aggiunge categoria e fine periodo', () => {
+  const doc = { id: 'd', name: 'c302.pdf', text: 'OGGETTO: Sospensione attività didattiche' };
+  const activity = fromNoticeEvent({ date: '2026-12-24', endDate: '2027-01-06', title: 'Sospensione attività didattiche' }, doc);
+  assert.equal(activity.category, 'closure');
+  assert.equal(activity.endDate, '2027-01-06');
+});

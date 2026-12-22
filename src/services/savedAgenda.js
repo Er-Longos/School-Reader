@@ -1,6 +1,7 @@
 import { extractEvents } from './dateExtractor.js';
 import { analyzeClassRelevance } from './classRelevance.js';
 import { noticeTitle } from './noticeTitle.js';
+import { categorize } from './categories.js';
 
 const pad = value => String(value).padStart(2, '0');
 export const monthKey = (year, month) => `${year}-${pad(month)}`;
@@ -29,7 +30,10 @@ export function fromNoticeEvent(event, doc) {
   const time = event.time || '';
   const endTime = event.endTime || '';
   const id = JSON.stringify([doc.id, event.date, time, endTime, event.type || 'notice']);
-  return { id, date: event.date, time, endTime, title, description: event.description || '',
+  const category = event.type === 'deadline' ? { id: 'deadline' }
+    : categorize(sourceTitle, title, event.description, event.context);
+  return { id, date: event.date, ...(event.endDate ? { endDate: event.endDate } : {}), time, endTime, title,
+    description: event.description || '', category: category.id,
     sourceId: doc.id, sourceName: doc.name, sourceTitle };
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractNoticeSubject, noticeTitle } from '../src/services/noticeTitle.js';
+import { analyzeClassRelevance } from '../src/services/classRelevance.js';
 import { extractEvents } from '../src/services/dateExtractor.js';
 import { extractKeyPoints } from '../src/services/summaryExtractor.js';
 import { createCalendarFile } from '../src/services/calendarExport.js';
@@ -102,4 +103,47 @@ I Consigli di Classe sono convocati. o.d.g: tutte le classi: proposte di nuove a
   assert.equal(extractEvents(text, 'Z', new Date(2025, 3, 29)).length, 0);
   assert.equal(extractEvents(text, '2B', new Date(2025, 3, 29)).length, 0);
   assert.equal(hasScheduleTable('Uscita didattica il 18 gennaio alle ore 8.30.'), false);
+});
+
+test('la data di emissione numerica dopo la città non è un evento', () => {
+  const text = `CIRCOLARE N. 295
+Rimini, 12/12/2026
+Agli studenti delle classi VH, VI
+Si comunica che gli alunni parteciperanno all'uscita il 14 dicembre alle ore 8.30.`;
+  const events = extractEvents(text, '5I', new Date(2026, 11, 22));
+  assert.equal(events[0].date, '2026-12-14');
+  assert.ok(events.every(event => event.date !== '2026-12-12'));
+});
+
+const C302 = "CIRCOLARE N. 302\nRimini, 19/12/2026\nAlle studentesse e agli studenti\nLoro genitori/tutori/affidatari\nAl personale scolastico\nBacheca\nOGGETTO: Sospensione attività didattiche – Festività natalizie\nSi comunica che, in concomitanza con le festività natalizie, le attività didattiche saranno\nsospese da giovedì 24 dicembre a mercoledì 6 gennaio, per riprendere regolarmente giovedì 7\ngennaio.\nGli uffici di segreteria resteranno aperti, con orario 8.30 – 9.30 e 12.00 – 13.30, nei\nseguenti giorni:\n- 28-29-30 dicembre e 4-5 gennaio.\nSi coglie l’occasione per augurare a tutti Buone Feste.\nIL DIRIGENTE SCOLASTICO\nBarbara Cappellini";
+const C306 = "DIRIGENTE SCOLASTICO: Barbara Cappellini DSGA e responsabile del procedimento: dott. Luciano Laurenzi\nPratica istruita da: team gestione permessi alunni prof.ssa Michela Lepore e prof.ssa Tina Tricarico\nCircolare no. 306\nRimini, 21/12/2026\nAi docenti\nAlle studentesse e studenti interessati\nAi loro genitori/tutori/affidatari\nAll’Ufficio Didattica\nAl DSGA\nBacheca\nOGGETTO: Lavori RFI e modifiche temporanee alla viabilità a partire dal 7 gennaio 2027\nSi informano le famiglie che, a partire dal 7 gennaio 2027, saranno introdotte alcune\nmodifiche temporanee alla viabilità, che interesseranno in particolare le linee autobus 4 e\n11.\nI periodi interessati dalle variazioni sono i seguenti:\n● Dal 7 al 19 gennaio 2027\n● Dall’11 al 18 febbraio 2027\nPer conoscere nel dettaglio le modifiche previste, si invitano le famiglie a consultare\nattentamente le informazioni disponibili ai seguenti link:\n● COMUNE: https://www.comune.rimini.it/novita/notizie/rfi-al-i-lavori-di-rinnovo-dei-\nponti-ferroviari-sul-porto-canale-di-rimini\n● START ROMAGNA: https://www.startromagna.it/news/rimini-chiusura-del-ponte-di-\nferro/\nSi raccomanda alle famiglie di prendere attenta visione del materiale informativo\ncondiviso, al fine di organizzare per tempo gli spostamenti e tenere conto delle eventuali\nvariazioni dei percorsi e degli orari.\nRingraziamo per la collaborazione.\nIL DIRIGENTE SCOLASTICO\nBarbara Cappellini";
+
+test('circolare reale C302: sospensione con periodo, valida per tutti', () => {
+  const events = extractEvents(C302, '5I', new Date(2026, 11, 22));
+  assert.equal(events[0].date, '2026-12-24');
+  assert.equal(events[0].endDate, '2027-01-06');
+  assert.match(events[0].description, /fino al 6 gennaio 2027/);
+  assert.equal(analyzeClassRelevance(C302, '5I').state, 'relevant');
+  assert.equal(analyzeClassRelevance(C302, 'Docenti').state, 'relevant');
+});
+
+test('circolare reale C306: "linee 4 e 11" non è la classe 4E e i due periodi diventano eventi', () => {
+  const events = extractEvents(C306, '5I', new Date(2026, 11, 22));
+  assert.deepEqual(events.map(event => event.date), ['2027-01-07', '2027-02-11']);
+  assert.equal(events[1].type, 'range');
+  assert.notEqual(analyzeClassRelevance(C306, '4E').state, 'relevant');
+  assert.equal(analyzeClassRelevance(C306, '5I').state, 'verify');
+});
+
+test('l\'orario del programma completa la data della circolare', () => {
+  const text = `Circolare n. 295
+Rimini, 12/12/2026
+Agli studenti delle classi VH, VI
+Si comunica che gli alunni parteciperanno all'uscita Lunedì 14 Dicembre.
+Programma
+ore 7:52-8:30: ingresso in classe
+ore 10.00 briefing`;
+  const [event] = extractEvents(text, '5I', new Date(2026, 11, 22));
+  assert.equal(event.date, '2026-12-14');
+  assert.equal(event.time, '07:52');
 });

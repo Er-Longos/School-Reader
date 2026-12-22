@@ -31,3 +31,10 @@ test('Le classi romane nei turni usano lo stesso abbinamento', () => {
   const notice = 'OGGETTO: Consigli di classe\n20/03/2026 venerdì\n14.00 - 15.00 VH, VI\n15.00 - 16.00 3A';
   assert.equal(extractEvents(notice,'Vi')[0]?.time,'14:00');
 });
+
+test('gli screenshot piccoli vengono ingranditi per l’OCR', async () => {
+  const { ocrScale } = await import('../src/readers/imagePrep.js');
+  assert.ok(Math.abs(ocrScale(610, 1328) - 1900 / 610) < 1e-9);
+  assert.equal(ocrScale(2400, 3000), 1);
+  assert.equal(ocrScale(100, 100), 4);
+});

@@ -49,3 +49,16 @@ Su Vercel: preset Vite, comando `npm run build`, cartella di output `dist`. I pu
 - `src/database/storage.js`: archivio locale.
 - `vite.config.js`: manifest e cache della PWA.
 - `test/circolari.test.js`: casi di regressione con circolari fittizie.
+
+
+## Funzioni principali
+
+- Lettura di PDF, immagini (OCR con preparazione automatica degli screenshot), DOCX, TXT, MD e HTML, anche più file insieme.
+- Parsing a regole (nessuna AI): date, orari, luoghi, scadenze, periodi e tabelle dei turni.
+- Pertinenza per classe, anno, sezione o docenti, con motivazione.
+- Categorie degli impegni, ricerca nei documenti, "Prossimi impegni" con conto alla rovescia.
+- Modifica degli eventi, inserimento manuale, calendario e export `.ics` (anche periodi di più giorni).
+- Backup e ripristino dei dati in JSON, installazione come PWA, uso offline.
+- CI con GitHub Actions (`npm test` e `npm run build`).
+
+Documentazione: [`docs/ARCHITETTURA.md`](docs/ARCHITETTURA.md) e [`docs/VIDEO_SCRIPT.md`](docs/VIDEO_SCRIPT.md).

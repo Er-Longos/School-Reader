@@ -1,7 +1,4 @@
 import './styles/style.css';
-import { readPdf } from './readers/pdfReader.js';
-import { readImage } from './readers/imageReader.js';
-import { readDocx } from './readers/docxReader.js';
 import { readText } from './readers/textReader.js';
 import { extractEvents, hasScheduleTable } from './services/dateExtractor.js';
 import { noticeTitle } from './services/noticeTitle.js';
@@ -9,11 +6,15 @@ import { extractKeyPoints } from './services/summaryExtractor.js';
 import { analyzeClassRelevance } from './services/classRelevance.js';
 import { makeSavedCalendar } from './services/savedCalendarView.js';
 import { downloadCalendarArchive } from './services/calendarExport.js';
-import { fromNoticeEvent } from './services/savedAgenda.js';
+import { fromNoticeEvent, collectSavedActivities, dateKey } from './services/savedAgenda.js';
+import { CATEGORIES } from './services/categories.js';
+import { upcomingActivities } from './services/upcoming.js';
+import { filterDocuments } from './services/search.js';
+import { createBackup, parseBackup } from './services/backup.js';
 import { saveDocument, listDocuments, deleteDocument, listCalendarActivities, saveCalendarActivity, removeCalendarActivity } from './database/storage.js';
 
 const app = document.querySelector('#app');
-app.innerHTML = `<main class="shell"><header class="top"><div class="brand"><img src="/icons/app.svg" alt=""><div><h1>School Reader</h1><p>Le comunicazioni scolastiche, anche offline</p></div></div><div class="top-actions"><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="Attiva tema scuro"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Tema scuro</span></button><div class="status" id="status">● Pronto</div></div></header><section class="class-profile" aria-labelledby="class-title"><div class="class-profile-copy"><h2 id="class-title">Destinatari da controllare</h2><label for="class-input">Classe, sezione, anno o destinatari</label></div><input id="class-input" type="text" maxlength="24" placeholder="Inserisci i destinatari" autocomplete="off" aria-describedby="class-help"><span id="class-help">Scrivi il destinatario, per esempio 5I o VI, oppure Docenti.</span></section><section class="drop" id="drop"><h2>Apri una circolare o uno screenshot</h2><p>PDF, immagini, DOCX, TXT, MD e HTML</p><button class="button" id="choose">Scegli un file</button><input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.docx,.txt,.md,.html,.htm" hidden><p class="hint">I file restano sul tuo dispositivo. Nessun caricamento online.</p></section><div class="notice" id="notice" role="status"></div><section class="layout"><aside class="panel"><h2>Documenti salvati</h2><div class="list" id="list"></div></aside><article class="panel" id="viewer"><h2>Anteprima</h2><p class="empty">Scegli un file: qui vedrai il testo estratto e le date individuate.</p></article></section><section class="panel agenda" id="saved-calendar" aria-labelledby="agenda-title"></section></main>`;
+app.innerHTML = `<main class="shell"><header class="top"><div class="brand"><img src="/icons/app.svg" alt=""><div><h1>School Reader</h1><p>Le comunicazioni scolastiche, anche offline</p></div></div><div class="top-actions"><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="Attiva tema scuro"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Tema scuro</span></button><button class="theme-toggle" id="install" type="button" hidden><span class="theme-icon" aria-hidden="true">⤓</span><span class="theme-label">Installa</span></button><div class="status" id="status">● Pronto</div></div></header><section class="class-profile" aria-labelledby="class-title"><div class="class-profile-copy"><h2 id="class-title">Destinatari da controllare</h2><label for="class-input">Classe, sezione, anno o destinatari</label></div><input id="class-input" type="text" maxlength="24" placeholder="Inserisci i destinatari" autocomplete="off" aria-describedby="class-help"><span id="class-help">Scrivi il destinatario, per esempio 5I o VI, oppure Docenti.</span></section><section class="drop" id="drop"><div class="drop-icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h14l10 10v24a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><path d="M28 6v10h10"/><path d="M24 36V24m0 0-5 5m5-5 5 5"/></svg></div><h2>Apri una circolare o uno screenshot</h2><p>PDF, immagini, DOCX, TXT, MD e HTML · puoi scegliere più file insieme</p><button class="button" id="choose">Scegli un file</button><input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.docx,.txt,.md,.html,.htm" multiple hidden><p class="hint">I file restano sul tuo dispositivo. Nessun caricamento online.</p></section><div class="notice" id="notice" role="status"></div><section class="panel upcoming" id="upcoming" aria-labelledby="upcoming-title"></section><section class="layout"><aside class="panel"><h2>Documenti salvati</h2><input id="search" class="search" type="search" placeholder="Cerca nelle circolari…" aria-label="Cerca nei documenti salvati" autocomplete="off"><div class="list" id="list"></div><div class="data-actions"><button type="button" class="agenda-control" id="backup-export">Esporta backup</button><button type="button" class="agenda-control" id="backup-import">Ripristina</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></aside><article class="panel" id="viewer"><h2>Anteprima</h2><p class="empty">Scegli un file: qui vedrai il testo estratto e le date individuate.</p></article></section><section class="panel agenda" id="saved-calendar" aria-labelledby="agenda-title"></section></main>`;
 const $ = s => document.querySelector(s);
 const status = $('#status');
 const say = message => { $('#notice').textContent = message; };
@@ -64,9 +65,64 @@ async function refreshList(addedId) {
   try { docs = await listDocuments(); } catch { docs = []; }
   savedDocs = docs;
   calendar.update(savedDocs, selectedClass, calendarEntries, { addedId });
-  $('#list').innerHTML = docs.length ? docs.map(d => `<div class="doc" data-id="${d.id}"><strong>${escapeHtml(noticeTitle(d.text, d.name))}</strong><small>${new Date(d.createdAt).toLocaleDateString('it-IT')}</small></div>`).join('') : '<p class="empty">I documenti che apri compariranno qui.</p>';
+  renderList();
+  renderUpcoming();
+}
+
+function renderList() {
+  const docs = filterDocuments(savedDocs, $('#search').value, doc => noticeTitle(doc.text, doc.name));
+  $('#list').innerHTML = docs.length ? docs.map(d => `<div class="doc" data-id="${d.id}"><strong>${escapeHtml(noticeTitle(d.text, d.name))}</strong><small>${new Date(d.createdAt).toLocaleDateString('it-IT')}</small></div>`).join('') : (savedDocs.length ? '<p class="empty">Nessun documento corrisponde alla ricerca.</p>' : '<p class="empty">I documenti che apri compariranno qui.</p>');
   $('#list').querySelectorAll('.doc').forEach(el => el.onclick = () => showDoc(docs.find(d => d.id === el.dataset.id), true));
 }
+
+const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map(category => [category.id, category.label]));
+const categoryBadge = id => id && CATEGORY_LABEL[id] ? `<span class="kind kind-${escapeHtml(id)}">${escapeHtml(CATEGORY_LABEL[id])}</span>` : '';
+
+function renderUpcoming() {
+  const root = $('#upcoming');
+  const today = dateKey();
+  const saved = new Set(calendarEntries.map(entry => entry.id));
+  let suggestions = [];
+  try { suggestions = collectSavedActivities(savedDocs, selectedClass); } catch { suggestions = []; }
+  const merged = [...calendarEntries, ...suggestions.filter(item => !saved.has(item.id))];
+  const items = upcomingActivities(merged, today, 45, 6);
+  root.innerHTML = `<div class="upcoming-head"><h2 id="upcoming-title">Prossimi impegni</h2><span class="pill">${items.length ? `${items.length} in arrivo` : 'nessuno'}</span></div>` + (items.length
+    ? `<ol class="timeline">${items.map(({ activity, label, ongoing }, index) => `<li class="timeline-item${ongoing ? ' is-now' : ''}" style="--i:${index}"><span class="when">${escapeHtml(label)}</span><div><strong>${escapeHtml(activity.title)}</strong><small>${escapeHtml(activity.date)}${activity.endDate ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}` : ''} ${categoryBadge(activity.category)}${saved.has(activity.id) ? '<span class="kind kind-saved">Salvato</span>' : ''}</small></div></li>`).join('')}</ol>`
+    : '<p class="empty">Apri una circolare: gli impegni dei prossimi giorni compariranno qui con il conto alla rovescia.</p>');
+}
+
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url; link.download = name;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+}
+
+$('#backup-export').onclick = () => {
+  download(`school-reader-backup-${dateKey()}.json`, createBackup(savedDocs, calendarEntries), 'application/json');
+  say(`Backup scaricato: ${savedDocs.length} documenti e ${calendarEntries.length} impegni.`);
+};
+$('#backup-import').onclick = () => $('#backup-file').click();
+$('#backup-file').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const { documents, activities, skipped } = parseBackup(await file.text());
+    for (const doc of documents) await saveDocument(doc);
+    for (const activity of activities) await saveCalendarActivity(activity);
+    calendarEntries = await listCalendarActivities();
+    await refreshList();
+    say(`Backup ripristinato: ${documents.length} documenti e ${activities.length} impegni${skipped ? ` (${skipped} voci non valide ignorate)` : ''}.`);
+  } catch (error) { say(`Ripristino non riuscito. ${error.message}`); }
+};
+$('#search').addEventListener('input', renderList);
+
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; $('#install').hidden = false; });
+window.addEventListener('appinstalled', () => { installPrompt = null; $('#install').hidden = true; say('App installata.'); });
+$('#install').onclick = async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('#install').hidden = true; };
 
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -97,6 +153,7 @@ async function saveActivity(activity) {
     calendarEntries = [...calendarEntries.filter(entry => entry.id !== activity.id), activity];
     calendar.update(savedDocs, selectedClass, calendarEntries, { activated: activity });
     syncSaveButtons();
+    renderUpcoming();
     calendarMessage('Impegno salvato nel calendario del sito.');
   } catch (error) {
     calendarMessage(`Impossibile salvare l’impegno. ${error.message || 'Riprova.'}`);
@@ -109,6 +166,7 @@ async function removeActivity(activity) {
     calendarEntries = calendarEntries.filter(entry => entry.id !== activity.id);
     calendar.update(savedDocs, selectedClass, calendarEntries);
     syncSaveButtons();
+    renderUpcoming();
     calendarMessage('Impegno rimosso dal calendario del sito.');
   } catch (error) {
     calendarMessage(`Impossibile rimuovere l’impegno. ${error.message || 'Riprova.'}`);
@@ -132,16 +190,17 @@ function showDoc(doc, scrollToViewer = false) {
     events = [];
     keyPoints = [];
   }
-  const badge = relevance.state === 'relevant' ? '<p class="relevance relevant">✓ Pertinente</p>' : relevance.state === 'not-relevant' ? '<p class="relevance not-relevant">Non pertinente</p>' : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
+  const reason = relevance.reason ? ` <small>${escapeHtml(relevance.reason)}</small>` : '';
+  const badge = relevance.state === 'relevant' ? `<p class="relevance relevant">✓ Pertinente${reason}</p>` : relevance.state === 'not-relevant' ? `<p class="relevance not-relevant">Non pertinente${reason}</p>` : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   viewerActivities = events.map(event => fromNoticeEvent(event, doc));
-  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare. Se qualcosa non torna, usa “Modifica”.</p><div id="event-list"></div></div>` : '<p class="empty">Nessuna data o orario riconosciuto.</p>'}`;
+  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare. Se qualcosa non torna, usa “Modifica”.</p><div id="event-list"></div></div>` : '<p class="empty">Nessuna data o orario riconosciuto. Se la circolare ha una data, aggiungila con “Aggiungi un evento a mano” sotto il calendario.</p>'}`;
   renderEventCards(doc, events);
   if (scrollToViewer) $('#viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#delete').onclick = async () => { try { await deleteDocument(doc.id); } catch { say('Impossibile eliminare il documento. Riprova.'); return; } currentDoc = null; $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
 }
 
 const short = (value, max = 170) => value.length > max ? `${value.slice(0, max).trim()}…` : value;
-const KIND_LABEL = { deadline: 'Scadenza', extra: 'Altra data' };
+const KIND_LABEL = { deadline: 'Scadenza', extra: 'Altra data', range: 'Periodo' };
 
 function eventCardHtml(event, activity, i, editing) {
   if (editing) {
@@ -153,7 +212,7 @@ function eventCardHtml(event, activity, i, editing) {
       <label class="wide">Luogo / note<input name="description" maxlength="160" value="${escapeHtml(activity.description)}"></label></div>
       <div class="calendar-event-actions"><button type="submit" class="agenda-control">Applica</button><button type="button" class="agenda-control" data-cancel-edit="${i}">Annulla</button></div></form>`;
   }
-  const kind = KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : '';
+  const kind = (KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : '') + (activity.category && !KIND_LABEL[event.type] ? categoryBadge(activity.category) + ' ' : '');
   const when = `${escapeHtml(activity.date)}${activity.time ? ` · ${escapeHtml(activity.time)}${activity.endTime ? `–${escapeHtml(activity.endTime)}` : ''}` : ''}`;
   const quote = event.context && event.type !== 'schedule' ? `<br><small class="evidence">Dal testo: “${escapeHtml(short(event.context))}”</small>` : '';
   return `<div class="event"><div>${kind}<b>${when}</b><br><strong>${escapeHtml(activity.title || 'Impegno scolastico')}</strong>${activity.description ? `<br>${escapeHtml(activity.description)}` : ''}${quote}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Salva nel calendario</button><button type="button" class="agenda-control" data-edit-event="${i}">Modifica</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`;
@@ -221,19 +280,20 @@ classInput.addEventListener('input', () => {
   storageSet(CLASS_KEY, selectedClass);
   if (currentDoc) showDoc(currentDoc);
   calendar.update(savedDocs, selectedClass, calendarEntries);
+  renderUpcoming();
 });
 
 async function openFile(file) {
   if (!file || isReading) return;
   isReading = true;
   const ext = file.name.split('.').pop().toLowerCase();
-  const button = $('#choose'); button.disabled = true;
+  const button = $('#choose'); button.disabled = true; $('#drop').classList.add('busy'); status.classList.add('busy');
   status.textContent = '● Lettura in corso'; say(`Apro ${file.name}…`);
   try {
     let text;
-    if (ext === 'pdf') text = await readPdf(file, ({ page, percent }) => say(`OCR pagina ${page}${percent === undefined ? '…' : `: ${percent}%`}`));
-    else if (['png','jpg','jpeg','webp','bmp'].includes(ext)) text = await readImage(file, p => say(`OCR in corso: ${p}%`));
-    else if (ext === 'docx') text = await readDocx(file);
+    if (ext === 'pdf') text = await (await import('./readers/pdfReader.js')).readPdf(file, ({ page, percent }) => say(`OCR pagina ${page}${percent === undefined ? '…' : `: ${percent}%`}`));
+    else if (['png','jpg','jpeg','webp','bmp'].includes(ext)) text = await (await import('./readers/imageReader.js')).readImage(file, p => say(`OCR in corso: ${p}%`));
+    else if (ext === 'docx') text = await (await import('./readers/docxReader.js')).readDocx(file);
     else if (['txt','md','html','htm'].includes(ext)) text = await readText(file);
     else if (ext === 'doc') throw new Error('Il vecchio formato Word .doc non è supportato: salva una copia .docx.');
     else throw new Error('Formato non supportato.');
@@ -244,15 +304,23 @@ async function openFile(file) {
     try { await saveDocument(doc); await refreshList(doc.id); } catch { saved = false; }
     say(`${saved ? 'Documento salvato solo su questo dispositivo.' : 'Documento aperto, ma non salvato su questo dispositivo.'} ${doc.text.length ? `${doc.text.length} caratteri estratti.` : 'Non è stato trovato testo.'}`);
   } catch (error) { say(`Errore: ${error.message}`); }
-  finally { isReading = false; button.disabled = false; updateConnection(); }
+  finally { isReading = false; button.disabled = false; $('#drop').classList.remove('busy'); status.classList.remove('busy'); updateConnection(); }
 }
 
 $('#choose').onclick = () => $('#file').click();
-$('#file').onchange = e => { openFile(e.target.files[0]); e.target.value=''; };
+async function openFiles(list) {
+  const files = [...list || []];
+  for (let i = 0; i < files.length; i++) {
+    if (files.length > 1) say(`File ${i + 1} di ${files.length}: ${files[i].name}`);
+    await openFile(files[i]);
+  }
+  if (files.length > 1) say(`${files.length} file elaborati. L’ultimo è aperto in anteprima, gli altri sono nei documenti salvati.`);
+}
+$('#file').onchange = e => { const files = [...e.target.files]; e.target.value = ''; openFiles(files); };
 const drop = $('#drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); openFile(e.dataTransfer.files[0]); };
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); openFiles(e.dataTransfer.files); };
 const updateConnection = () => { if (!isReading) status.textContent = navigator.onLine ? '● Online' : '● Offline'; };
 window.addEventListener('online', updateConnection);
 window.addEventListener('offline', updateConnection);
