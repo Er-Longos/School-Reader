@@ -1,5 +1,5 @@
 import { CATEGORIES } from './categories.js';
-import { collectSavedActivities, dateKey, initialAgendaMonth, monthGrid, shiftMonth, sortActivities } from './savedAgenda.js';
+import { activitiesCovering, collectSavedActivities, dateKey, initialAgendaMonth, lastDay, monthGrid, overlapsMonth, periodColor, shiftMonth, sortActivities } from './savedAgenda.js';
 
 const formatMonth = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const formatDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' });
@@ -75,26 +75,35 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
     query('[data-agenda-action="download-all"]').disabled = !activities.length;
     label.textContent = formatMonth.format(dateValue(`${month}-01`));
     const today = dateKey();
-    const monthEvents = activities.filter(event => event.date.startsWith(month));
+    const monthEvents = activities.filter(event => overlapsMonth(event, month));
     const byDate = new Map();
-    for (const event of monthEvents) byDate.set(event.date, (byDate.get(event.date) || 0) + 1);
+    for (const date of monthGrid(month)) {
+      if (!date) continue;
+      const covering = activitiesCovering(monthEvents, date);
+      if (covering.length) byDate.set(date, covering);
+    }
     if (!byDate.has(day)) day = null;
     daysEl.innerHTML = monthGrid(month).map(date => {
       if (!date) return '<span class="agenda-slot" aria-hidden="true"></span>';
       const number = Number(date.slice(-2));
       const current = date === today ? ' aria-current="date"' : '';
-      const count = byDate.get(date);
-      if (!count) return `<span class="agenda-slot"${current}>${number}</span>`;
-      return `<button class="agenda-slot has-activity" type="button" data-day="${date}" aria-pressed="${date === day}"${current} aria-label="${escape(formatDay.format(dateValue(date)))}, ${count} ${count === 1 ? 'impegno' : 'impegni'}">${number}<span class="agenda-count" aria-hidden="true">${count}</span></button>`;
+      const covering = byDate.get(date);
+      if (!covering) return `<span class="agenda-slot"${current}>${number}</span>`;
+      const count = covering.length;
+      const periods = covering.filter(event => lastDay(event) > event.date);
+      const bars = periods.slice(0, 3).map(event => `<i class="agenda-bar p${periodColor(event)}${event.date === date ? ' start' : ''}${lastDay(event) === date ? ' end' : ''}"></i>`).join('');
+      const label = `${formatDay.format(dateValue(date))}, ${count} ${count === 1 ? 'impegno' : 'impegni'}${periods.length ? ', di cui in un periodo' : ''}`;
+      return `<button class="agenda-slot has-activity${periods.length ? ' has-period' : ''}" type="button" data-day="${date}" aria-pressed="${date === day}"${current} aria-label="${escape(label)}">${number}<span class="agenda-count" aria-hidden="true">${count}</span><span class="agenda-bars" aria-hidden="true">${bars}</span></button>`;
     }).join('');
 
     listTitle.textContent = day ? formatDay.format(dateValue(day)) : 'Impegni del mese';
     reset.hidden = !day;
-    visible = day ? monthEvents.filter(event => event.date === day) : monthEvents;
+    visible = day ? activitiesCovering(monthEvents, day) : monthEvents;
     rowsEl.innerHTML = visible.length ? `<ul class="agenda-items">${visible.map((event, index) => {
       const hour = event.time ? `${escape(event.time)}${event.endTime ? `–${escape(event.endTime)}` : ''}` : 'Orario non indicato';
-      return `<li class="agenda-item"><p class="agenda-when"><time datetime="${event.date}">${escape(formatDay.format(dateValue(event.date)))}</time>${event.endDate ? ` → <time datetime="${event.endDate}">${escape(formatDay.format(dateValue(event.endDate)))}</time>` : ''} <span>${hour}</span></p>
-        <p class="agenda-event-title">${event.category && categoryLabel[event.category] ? `<span class="kind kind-${escape(event.category)}">${escape(categoryLabel[event.category])}</span> ` : ''}${escape(event.title)}</p>
+      const period = lastDay(event) > event.date;
+      return `<li class="agenda-item${period ? ` period p${periodColor(event)}` : ''}"><p class="agenda-when"><time datetime="${event.date}">${escape(formatDay.format(dateValue(event.date)))}</time>${event.endDate ? ` → <time datetime="${event.endDate}">${escape(formatDay.format(dateValue(event.endDate)))}</time>` : ''} <span>${hour}</span></p>
+        <p class="agenda-event-title">${period ? '<span class="kind kind-range">Periodo</span> ' : ''}${event.category && categoryLabel[event.category] ? `<span class="kind kind-${escape(event.category)}">${escape(categoryLabel[event.category])}</span> ` : ''}${escape(event.title)}</p>
         ${event.description ? `<p class="agenda-place">${escape(event.description)}</p>` : ''}
         <div class="agenda-item-actions">${sourceIds.has(event.sourceId) ? `<button type="button" class="agenda-control" data-agenda-open="${index}" aria-label="Apri la circolare: ${escape(event.sourceTitle)}">Apri circolare</button>` : ''}
         ${mode === 'saved' ? `<button type="button" class="agenda-control" data-agenda-remove="${index}">Rimuovi dai salvati</button>` : `<button type="button" class="agenda-control" data-agenda-save="${index}" ${savedIds.has(event.id) ? 'disabled' : ''}>${savedIds.has(event.id) ? 'Già salvato' : 'Salva nel calendario'}</button>`}

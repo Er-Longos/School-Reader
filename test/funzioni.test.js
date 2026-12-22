@@ -5,7 +5,7 @@ import { upcomingActivities, daysFrom, countdownLabel } from '../src/services/up
 import { filterDocuments } from '../src/services/search.js';
 import { createBackup, parseBackup } from '../src/services/backup.js';
 import { createCalendarArchive } from '../src/services/calendarExport.js';
-import { fromNoticeEvent } from '../src/services/savedAgenda.js';
+import { fromNoticeEvent, activitiesCovering, overlapsMonth, periodColor } from '../src/services/savedAgenda.js';
 
 test('categorie: parole chiave per tipo di impegno', () => {
   assert.equal(categorize('Visita al Tecnopolo di Rimini').id, 'trip');
@@ -59,4 +59,18 @@ test('fromNoticeEvent aggiunge categoria e fine periodo', () => {
   const activity = fromNoticeEvent({ date: '2026-12-24', endDate: '2027-01-06', title: 'Sospensione attività didattiche' }, doc);
   assert.equal(activity.category, 'closure');
   assert.equal(activity.endDate, '2027-01-06');
+});
+
+test('un periodo copre ogni giorno, anche a cavallo di due mesi', () => {
+  const period = { id: 'p', date: '2026-12-24', endDate: '2027-01-06', title: 'Sospensione' };
+  const single = { id: 's', date: '2026-12-31', title: 'Evento' };
+  const all = [period, single];
+  assert.deepEqual(activitiesCovering(all, '2026-12-24').map(item => item.id), ['p']);
+  assert.deepEqual(activitiesCovering(all, '2026-12-31').map(item => item.id), ['p', 's']);
+  assert.deepEqual(activitiesCovering(all, '2027-01-06').map(item => item.id), ['p']);
+  assert.deepEqual(activitiesCovering(all, '2027-01-07'), []);
+  assert.equal(overlapsMonth(period, '2026-12'), true);
+  assert.equal(overlapsMonth(period, '2027-01'), true);
+  assert.equal(overlapsMonth(period, '2027-02'), false);
+  assert.equal(periodColor(period), periodColor({ ...period }));
 });

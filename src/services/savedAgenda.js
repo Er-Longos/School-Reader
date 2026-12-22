@@ -59,3 +59,16 @@ export function initialAgendaMonth(events, today = dateKey()) {
   if (events.some(event => event.date.startsWith(thisMonth))) return thisMonth;
   return (events.find(event => event.date >= today) || events.at(-1))?.date.slice(0, 7) || thisMonth;
 }
+
+// Un impegno copre ogni giorno tra la data di inizio e la fine (se è un periodo).
+export const lastDay = activity => activity.endDate && activity.endDate > activity.date ? activity.endDate : activity.date;
+export const coversDate = (activity, iso) => iso >= activity.date && iso <= lastDay(activity);
+export const activitiesCovering = (activities, iso) => activities.filter(activity => coversDate(activity, iso));
+export const overlapsMonth = (activity, month) => activity.date <= `${month}-31` && lastDay(activity) >= `${month}-01`;
+
+// Colore stabile (0-5) per ogni periodo, uguale su tutti i giorni.
+export function periodColor(activity, palette = 6) {
+  let hash = 0;
+  for (const char of String(activity.id)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % palette;
+}
