@@ -150,3 +150,9 @@ body{background:radial-gradient(900px 420px at 12% -8%,color-mix(in srgb,var(--a
 /* Stato di rete: verde online, rosso offline */
 .status.offline{color:#b3261e;background:#fdeceb;border-color:rgba(179,38,30,.3)}
 :root[data-theme="dark"] .status.offline{color:#ff9d96;background:rgba(255,107,98,.14);border-color:rgba(255,157,150,.35)}
+
+/* Circolari di esempio */
+.samples{margin:14px 0 0;padding:16px 18px;border:1px dashed var(--border);border-radius:16px;background:var(--surface-soft)}
+.samples h2{margin:0 0 4px;font-size:15px}
+.samples p{margin:0 0 10px;color:var(--muted);font-size:13px}
+.sample-buttons{display:flex;flex-wrap:wrap;gap:8px}
