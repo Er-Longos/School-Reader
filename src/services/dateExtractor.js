@@ -167,7 +167,20 @@ function extractScheduleEvents(text, selectedValue) {
   return events;
 }
 
+// Alcuni PDF spezzano le parole in fondo ("19 gennai o 2027"): dopo un giorno
+// riattacchiamo le ultime 1-2 lettere del nome del mese.
+export function repairSplitMonths(text) {
+  let out = String(text ?? '');
+  for (const month of Object.keys(months)) {
+    for (const cut of [month.length - 1, month.length - 2]) {
+      out = out.replace(new RegExp(`(\\d{1,2}\\s+)(${month.slice(0, cut)})[ \\t]+(${month.slice(cut)})(?![a-zà-ÿ])`, 'gi'), '$1$2$3');
+    }
+  }
+  return out;
+}
+
 export function extractEvents(text, selectedValue = '', importedAt = new Date()) {
+  text = repairSplitMonths(text);
   const scheduleEvents = extractScheduleEvents(text, selectedValue);
   if (scheduleEvents !== null) return scheduleEvents;
   const candidates = [];

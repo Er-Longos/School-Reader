@@ -147,3 +147,19 @@ ore 10.00 briefing`;
   assert.equal(event.date, '2026-12-14');
   assert.equal(event.time, '07:52');
 });
+
+test('periodo con il mese spezzato dal PDF ("gennai o") viene riconosciuto', async () => {
+  const { repairSplitMonths } = await import('../src/services/dateExtractor.js');
+  const text = `Circolare no. 306
+Rimini, 21/12/2026
+OGGETTO: Lavori RFI e modifiche temporanee alla viabilità a partire dal 7 gennaio 2027
+Si informano le famiglie che, a partire dal 7 gennaio 2027, saranno introdotte alcune modifiche temporanee alla viabilità.
+I periodi interessati dalle variazioni sono i seguenti:
+● Dal 7 al 19 gennai o 2027
+● Dall’11 al 18 febbraio 2027`;
+  assert.match(repairSplitMonths(text), /19 gennaio 2027/);
+  const events = extractEvents(text, '5I', new Date('2026-12-23'));
+  assert.equal(events.length, 2);
+  assert.deepEqual([events[0].date, events[0].endDate], ['2027-01-07', '2027-01-19']);
+  assert.deepEqual([events[1].date, events[1].endDate], ['2027-02-11', '2027-02-18']);
+});
