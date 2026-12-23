@@ -49,6 +49,25 @@ export function dedupeActivities(activities) {
   return activities.filter(activity => { const key = activityKey(activity); return seen.has(key) ? false : (seen.add(key), true); });
 }
 
+// Gli impegni salvati sono una copia: se la circolare di origine viene riletta con regole
+// migliori (es. un periodo prima non riconosciuto), la copia salvata si allinea.
+// Quelli modificati a mano ("edited") o creati a mano non si toccano.
+const SYNC_FIELDS = ['endDate', 'description', 'title', 'category'];
+export function refreshSavedFromSources(saved, suggestions) {
+  const byId = new Map(suggestions.map(activity => [activity.id, activity]));
+  const changed = [];
+  const entries = saved.map(entry => {
+    const fresh = byId.get(entry.id);
+    if (!fresh || String(entry.id).includes('edited')) return entry;
+    if (SYNC_FIELDS.every(field => (entry[field] || '') === (fresh[field] || ''))) return entry;
+    const updated = { ...entry, ...Object.fromEntries(SYNC_FIELDS.map(field => [field, fresh[field] || ''])) };
+    if (!fresh.endDate) delete updated.endDate;
+    changed.push(updated);
+    return updated;
+  });
+  return { entries, changed };
+}
+
 export const sortActivities = events => [...events].sort((a, b) => a.date.localeCompare(b.date) ||
   (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'it-IT'));
 

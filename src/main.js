@@ -6,7 +6,7 @@ import { extractKeyPoints } from './services/summaryExtractor.js';
 import { analyzeClassRelevance } from './services/classRelevance.js';
 import { makeSavedCalendar } from './services/savedCalendarView.js';
 import { downloadCalendarArchive } from './services/calendarExport.js';
-import { fromNoticeEvent, collectSavedActivities, dateKey, activityKey, dedupeActivities } from './services/savedAgenda.js';
+import { fromNoticeEvent, collectSavedActivities, dateKey, activityKey, dedupeActivities, refreshSavedFromSources } from './services/savedAgenda.js';
 import { CATEGORIES } from './services/categories.js';
 import { upcomingActivities } from './services/upcoming.js';
 import { filterDocuments } from './services/search.js';
@@ -60,10 +60,19 @@ const calendar = makeSavedCalendar($('#saved-calendar'), {
   onSave: saveActivity,
   onRemove: removeActivity
 });
+// Allinea gli impegni salvati a ciò che la circolare dice oggi, così "Salvati" e "Dalle circolari" coincidono.
+async function syncSavedWithDocuments() {
+  try {
+    const { entries, changed } = refreshSavedFromSources(calendarEntries, collectSavedActivities(savedDocs, selectedClass));
+    for (const entry of changed) await saveCalendarActivity(entry);
+    if (changed.length) calendarEntries = entries;
+  } catch { /* se qualcosa va storto restano gli impegni salvati com'erano */ }
+}
 async function refreshList(addedId) {
   let docs = [];
   try { docs = await listDocuments(); } catch { docs = []; }
   savedDocs = docs;
+  await syncSavedWithDocuments();
   calendar.update(savedDocs, selectedClass, calendarEntries, { addedId });
   renderList();
   renderUpcoming();

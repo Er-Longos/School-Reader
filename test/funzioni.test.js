@@ -92,3 +92,16 @@ test('impegni uguali da file diversi sono lo stesso impegno', async () => {
   assert.notEqual(activityKey(a), activityKey(c));
   assert.deepEqual(dedupeActivities([a, b, c]).map(x => x.id), ['x1', 'x3']);
 });
+
+test('un impegno salvato si allinea alla circolare riletta (periodo ora riconosciuto)', async () => {
+  const { refreshSavedFromSources } = await import('../src/services/savedAgenda.js');
+  const saved = [{ id: 'a', title: 'Lavori', date: '2027-01-07', description: '', category: 'info' },
+    { id: 'edited-1', title: 'Mio', date: '2027-01-08' }];
+  const suggestions = [{ id: 'a', title: 'Lavori', date: '2027-01-07', endDate: '2027-01-19', description: 'fino al 19 gennaio 2027', category: 'info' },
+    { id: 'edited-1', title: 'Altro', date: '2027-01-08', endDate: '2027-01-09' }];
+  const { entries, changed } = refreshSavedFromSources(saved, suggestions);
+  assert.equal(changed.length, 1);
+  assert.equal(entries[0].endDate, '2027-01-19');
+  assert.equal(entries[1].title, 'Mio');
+  assert.equal(refreshSavedFromSources(entries, suggestions).changed.length, 0);
+});
