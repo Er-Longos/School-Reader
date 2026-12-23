@@ -147,10 +147,15 @@ function syncSaveButtons() {
   });
 }
 
+// Lo stato "salvato" viene sempre riletto dal database, così non può restare indietro rispetto a ciò che c'è davvero.
+async function reloadEntries(fallback) {
+  try { return await listCalendarActivities(); } catch { return fallback; }
+}
+
 async function saveActivity(activity) {
   try {
     await saveCalendarActivity(activity);
-    calendarEntries = [...calendarEntries.filter(entry => entry.id !== activity.id), activity];
+    calendarEntries = await reloadEntries([...calendarEntries.filter(entry => entry.id !== activity.id), activity]);
     calendar.update(savedDocs, selectedClass, calendarEntries, { activated: activity });
     syncSaveButtons();
     renderUpcoming();
@@ -163,7 +168,7 @@ async function saveActivity(activity) {
 async function removeActivity(activity) {
   try {
     await removeCalendarActivity(activity.id);
-    calendarEntries = calendarEntries.filter(entry => entry.id !== activity.id);
+    calendarEntries = await reloadEntries(calendarEntries.filter(entry => entry.id !== activity.id));
     calendar.update(savedDocs, selectedClass, calendarEntries);
     syncSaveButtons();
     renderUpcoming();
@@ -229,6 +234,7 @@ function renderEventCards(doc, events, editingIndex = -1) {
     if (activity) await saveActivity(activity);
     syncSaveButtons();
   });
+  syncSaveButtons();
   list.querySelectorAll('[data-edit-event]').forEach(button => button.onclick = () => renderEventCards(doc, events, Number(button.dataset.editEvent)));
   list.querySelectorAll('[data-cancel-edit]').forEach(button => button.onclick = () => renderEventCards(doc, events));
   list.querySelectorAll('[data-edit-form]').forEach(form => form.onsubmit = e => {
@@ -321,7 +327,10 @@ const drop = $('#drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); openFiles(e.dataTransfer.files); };
-const updateConnection = () => { if (!isReading) status.textContent = navigator.onLine ? '● Online' : '● Offline'; };
+const updateConnection = () => {
+  status.classList.toggle('offline', !navigator.onLine);
+  if (!isReading) status.textContent = navigator.onLine ? '● Online' : '● Offline';
+};
 window.addEventListener('online', updateConnection);
 window.addEventListener('offline', updateConnection);
 updateConnection();

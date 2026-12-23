@@ -146,3 +146,7 @@ body{background:radial-gradient(900px 420px at 12% -8%,color-mix(in srgb,var(--a
 .agenda-slot.has-period{padding-bottom:12px}
 .agenda-slot.has-activity[aria-pressed="true"] .agenda-bar{outline:1px solid var(--surface)}
 .agenda-item.period{border-left:5px solid var(--pc);padding-left:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--pc) 14%,transparent),transparent 55%)}
+
+/* Stato di rete: verde online, rosso offline */
+.status.offline{color:#b3261e;background:#fdeceb;border-color:rgba(179,38,30,.3)}
+:root[data-theme="dark"] .status.offline{color:#ff9d96;background:rgba(255,107,98,.14);border-color:rgba(255,157,150,.35)}
