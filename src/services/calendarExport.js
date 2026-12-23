@@ -69,9 +69,9 @@ export function createCalendarFile({ event, description = '' }) {
   return createCalendarArchive([{ ...event, description: description || event.description }]);
 }
 
-const pad = value => String(value).padStart(2, '0');
+const two = value => String(value).padStart(2, '0');
 // Es. 2026-12-23_08-14-05: ogni download ha un nome diverso, senza "(1)", "(2)".
-export const downloadStamp = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+export const downloadStamp = (date = new Date()) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}_${two(date.getHours())}-${two(date.getMinutes())}-${two(date.getSeconds())}`;
 export const fileName = (count, archive = false, date = new Date()) =>
   `${count === 1 && !archive ? 'impegno' : 'calendario'}-school-reader_${downloadStamp(date)}.ics`;
 export function downloadCalendarArchive(events, archive = false) {
