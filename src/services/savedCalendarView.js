@@ -1,5 +1,5 @@
 import { CATEGORIES } from './categories.js';
-import { activityKey, dedupeActivities, activitiesCovering, collectSavedActivities, dateKey, initialAgendaMonth, lastDay, monthGrid, overlapsMonth, periodColor, shiftMonth, sortActivities } from './savedAgenda.js';
+import { dedupeActivities, activitiesCovering, dateKey, initialAgendaMonth, lastDay, monthGrid, overlapsMonth, periodColor, shiftMonth, sortActivities } from './savedAgenda.js';
 
 const formatMonth = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const formatDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' });
@@ -11,14 +11,11 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
   root.innerHTML = `
     <header class="agenda-header">
       <div><h2 id="agenda-title">Calendario delle attività</h2>
-      <p>Salva gli impegni sul sito oppure esportali per il calendario del telefono.</p></div>
+      <p>Qui trovi gli impegni che aggiungi dalle circolari con “Aggiungi al calendario”. Puoi anche esportarli per il telefono.</p></div>
       <button class="agenda-control" type="button" data-agenda-action="today">Oggi</button>
     </header>
     <div class="agenda-toolbar">
-      <div class="agenda-modes" role="group" aria-label="Impegni da mostrare">
-        <button class="agenda-control" type="button" data-agenda-action="saved" aria-pressed="false">Salvati <span id="agenda-saved-count"></span></button>
-        <button class="agenda-control" type="button" data-agenda-action="notices" aria-pressed="false">Dalle circolari</button>
-      </div>
+      <p class="agenda-count-label" id="agenda-saved-count" aria-live="polite"></p>
       <div class="agenda-item-actions">
         <button class="agenda-control" type="button" data-agenda-action="download-all">Scarica tutti (.ics)</button>
       </div>
@@ -52,9 +49,7 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
     </details>`;
   let month = null;
   let day = null;
-  let mode = null;
-  let suggestions = [];
-  let saved = [];
+    let saved = [];
   let sourceIds = new Set();
   let activities = [];
   let visible = [];
@@ -66,12 +61,8 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
   const reset = query('[data-agenda-action="reset"]');
 
   function render() {
-    activities = mode === 'saved' ? saved : suggestions;
-    const savedKeys = new Set(saved.map(activityKey));
-    query('#agenda-saved-count').textContent = saved.length ? `(${saved.length})` : '';
-    for (const action of ['saved', 'notices']) {
-      query(`[data-agenda-action="${action}"]`).setAttribute('aria-pressed', String(mode === action));
-    }
+    activities = saved;
+        query('#agenda-saved-count').textContent = saved.length ? `${saved.length} ${saved.length === 1 ? 'impegno nel calendario' : 'impegni nel calendario'}` : '';
     query('[data-agenda-action="download-all"]').disabled = !activities.length;
     label.textContent = formatMonth.format(dateValue(`${month}-01`));
     const today = dateKey();
@@ -106,9 +97,9 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
         <p class="agenda-event-title">${period ? '<span class="kind kind-range">Periodo</span> ' : ''}${event.category && categoryLabel[event.category] ? `<span class="kind kind-${escape(event.category)}">${escape(categoryLabel[event.category])}</span> ` : ''}${escape(event.title)}</p>
         ${event.description ? `<p class="agenda-place">${escape(event.description)}</p>` : ''}
         <div class="agenda-item-actions">${sourceIds.has(event.sourceId) ? `<button type="button" class="agenda-control" data-agenda-open="${index}" aria-label="Apri la circolare: ${escape(event.sourceTitle)}">Apri circolare</button>` : ''}
-        ${mode === 'saved' ? `<button type="button" class="agenda-control" data-agenda-remove="${index}">Rimuovi dai salvati</button>` : `<button type="button" class="agenda-control" data-agenda-save="${index}" ${savedKeys.has(activityKey(event)) ? 'disabled' : ''}>${savedKeys.has(activityKey(event)) ? 'Già salvato' : 'Salva nel calendario'}</button>`}
+        <button type="button" class="agenda-control" data-agenda-remove="${index}">Rimuovi dal calendario</button>
         <button type="button" class="agenda-control" data-agenda-export="${index}" aria-label="Scarica .ics: ${escape(event.title)}">Scarica .ics</button></div></li>`;
-    }).join('')}</ul>` : `<p class="empty">${activities.length ? 'Non ci sono impegni in questo mese. Usa le frecce per cambiare mese.' : (mode === 'saved' ? 'Non hai ancora salvato impegni. Apri una circolare o passa a “Dalle circolari” per aggiungerli.' : 'Non ci sono ancora impegni da mostrare. Apri una circolare con una data o controlla il destinatario selezionato.')}</p>`;
+    }).join('')}</ul>` : `<p class="empty">${activities.length ? 'Non ci sono impegni in questo mese. Usa le frecce per cambiare mese.' : 'Il calendario è vuoto. Apri una circolare e premi “Aggiungi al calendario” sulle date che ti interessano.'}</p>`;
   }
 
   root.addEventListener('click', event => {
@@ -122,9 +113,9 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
     } else if (button.dataset.agendaOpen !== undefined) {
       const activity = visible[Number(button.dataset.agendaOpen)];
       if (activity) onOpen(activity.sourceId);
-    } else if (button.dataset.agendaSave !== undefined || button.dataset.agendaRemove !== undefined) {
-      const activity = visible[Number(button.dataset.agendaSave ?? button.dataset.agendaRemove)];
-      if (activity) (button.dataset.agendaSave !== undefined ? onSave : onRemove)(activity);
+    } else if (button.dataset.agendaRemove !== undefined) {
+      const activity = visible[Number(button.dataset.agendaRemove)];
+      if (activity) onRemove(activity);
     } else if (button.dataset.agendaExport !== undefined) {
       const activity = visible[Number(button.dataset.agendaExport)];
       if (activity) onExport(activity);
@@ -133,10 +124,6 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
       if (action === 'download-all') {
         if (activities.length) onExport(activities, true);
         return;
-      }
-      if (action === 'saved' || action === 'notices') {
-        mode = action;
-        month = initialAgendaMonth(mode === 'saved' ? saved : suggestions);
       }
       if (action === 'today') month = dateKey().slice(0, 7);
       if (action === 'prev' || action === 'next') month = shiftMonth(month, action === 'prev' ? -1 : 1);
@@ -151,18 +138,14 @@ export function makeSavedCalendar(root, { escape, onOpen, onExport, onSave, onRe
     message(text) {
       query('#agenda-message').textContent = text;
     },
-    update(documents, target, savedEvents, { addedId, activated } = {}) {
+    update(documents, target, savedEvents, { activated } = {}) {
       sourceIds = new Set(documents.map(doc => doc.id));
-      suggestions = collectSavedActivities(documents, target);
       saved = dedupeActivities(sortActivities(savedEvents));
-      mode ??= saved.length ? 'saved' : 'notices';
-      const added = addedId && suggestions.find(activity => activity.sourceId === addedId);
-      if (activated || (added && !saved.length)) {
-        mode = activated ? 'saved' : 'notices';
-        month = (activated || added).date.slice(0, 7);
+      if (activated) {
+        month = activated.date.slice(0, 7);
         day = null;
       }
-      month ??= initialAgendaMonth(mode === 'saved' ? saved : suggestions);
+      month ??= initialAgendaMonth(saved);
       render();
     }
   };

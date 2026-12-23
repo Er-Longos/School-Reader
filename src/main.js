@@ -60,7 +60,7 @@ const calendar = makeSavedCalendar($('#saved-calendar'), {
   onSave: saveActivity,
   onRemove: removeActivity
 });
-// Allinea gli impegni salvati a ciò che la circolare dice oggi, così "Salvati" e "Dalle circolari" coincidono.
+// Allinea gli impegni salvati a ciò che la circolare dice oggi, così il calendario riflette sempre ciò che dice la circolare.
 async function syncSavedWithDocuments() {
   try {
     const { entries, changed } = refreshSavedFromSources(calendarEntries, collectSavedActivities(savedDocs, selectedClass));
@@ -89,15 +89,10 @@ const categoryBadge = id => id && CATEGORY_LABEL[id] ? `<span class="kind kind-$
 
 function renderUpcoming() {
   const root = $('#upcoming');
-  const today = dateKey();
-  const saved = new Set(calendarEntries.map(activityKey));
-  let suggestions = [];
-  try { suggestions = collectSavedActivities(savedDocs, selectedClass); } catch { suggestions = []; }
-  const merged = dedupeActivities([...calendarEntries, ...suggestions.filter(item => !saved.has(activityKey(item)))]);
-  const items = upcomingActivities(merged, today, 45, 6);
+  const items = upcomingActivities(dedupeActivities(calendarEntries), dateKey(), 45, 6);
   root.innerHTML = `<div class="upcoming-head"><h2 id="upcoming-title">Prossimi impegni</h2><span class="pill">${items.length ? `${items.length} in arrivo` : 'nessuno'}</span></div>` + (items.length
-    ? `<ol class="timeline">${items.map(({ activity, label, ongoing }, index) => `<li class="timeline-item${ongoing ? ' is-now' : ''}" style="--i:${index}"><span class="when">${escapeHtml(label)}</span><div><strong>${escapeHtml(activity.title)}</strong><small>${escapeHtml(activity.date)}${activity.endDate ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}` : ''} ${categoryBadge(activity.category)}${saved.has(activityKey(activity)) ? '<span class="kind kind-saved">Salvato</span>' : ''}</small></div></li>`).join('')}</ol>`
-    : '<p class="empty">Apri una circolare: gli impegni dei prossimi giorni compariranno qui con il conto alla rovescia.</p>');
+    ? `<ol class="timeline">${items.map(({ activity, label, ongoing }, index) => `<li class="timeline-item${ongoing ? ' is-now' : ''}" style="--i:${index}"><span class="when">${escapeHtml(label)}</span><div><strong>${escapeHtml(activity.title)}</strong><small>${escapeHtml(activity.date)}${activity.endDate ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}` : ''} ${categoryBadge(activity.category)}</small></div></li>`).join('')}</ol>`
+    : '<p class="empty">Aggiungi al calendario le date delle circolari: gli impegni dei prossimi giorni compariranno qui con il conto alla rovescia.</p>');
 }
 
 function download(name, content, type) {
@@ -153,7 +148,7 @@ function syncSaveButtons() {
     const current = viewerActivities[Number(button.dataset.saveEvent)];
     const saved = !!current && ids.has(activityKey(current));
     button.disabled = saved;
-    button.textContent = saved ? 'Salvato nel calendario' : 'Salva nel calendario';
+    button.textContent = saved ? 'Aggiunto al calendario' : 'Aggiungi al calendario';
   });
 }
 
@@ -174,7 +169,7 @@ async function saveActivity(activity) {
     calendar.update(savedDocs, selectedClass, calendarEntries, { activated: activity });
     syncSaveButtons();
     renderUpcoming();
-    calendarMessage('Impegno salvato nel calendario del sito.');
+    calendarMessage('Impegno aggiunto al calendario.');
   } catch (error) {
     calendarMessage(`Impossibile salvare l’impegno. ${error.message || 'Riprova.'}`);
   }
@@ -189,7 +184,7 @@ async function removeActivity(activity) {
     calendar.update(savedDocs, selectedClass, calendarEntries);
     syncSaveButtons();
     renderUpcoming();
-    calendarMessage('Impegno rimosso dal calendario del sito.');
+    calendarMessage('Impegno rimosso dal calendario.');
   } catch (error) {
     calendarMessage(`Impossibile rimuovere l’impegno. ${error.message || 'Riprova.'}`);
   }
@@ -237,7 +232,7 @@ function eventCardHtml(event, activity, i, editing) {
   const kind = (KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : '') + (activity.category && !KIND_LABEL[event.type] ? categoryBadge(activity.category) + ' ' : '');
   const when = `${escapeHtml(activity.date)}${activity.time ? ` · ${escapeHtml(activity.time)}${activity.endTime ? `–${escapeHtml(activity.endTime)}` : ''}` : ''}`;
   const quote = event.context && event.type !== 'schedule' ? `<br><small class="evidence">Dal testo: “${escapeHtml(short(event.context))}”</small>` : '';
-  return `<div class="event"><div>${kind}<b>${when}</b><br><strong>${escapeHtml(activity.title || 'Impegno scolastico')}</strong>${activity.description ? `<br>${escapeHtml(activity.description)}` : ''}${quote}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Salva nel calendario</button><button type="button" class="agenda-control" data-edit-event="${i}">Modifica</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`;
+  return `<div class="event"><div>${kind}<b>${when}</b><br><strong>${escapeHtml(activity.title || 'Impegno scolastico')}</strong>${activity.description ? `<br>${escapeHtml(activity.description)}` : ''}${quote}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Aggiungi al calendario</button><button type="button" class="agenda-control" data-edit-event="${i}">Modifica</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`;
 }
 
 function renderEventCards(doc, events, editingIndex = -1) {
@@ -279,7 +274,7 @@ function setupManualForm() {
       <label>Inizio<input name="time" type="time"></label>
       <label>Fine<input name="endTime" type="time"></label>
       <label class="wide">Luogo / note<input name="description" maxlength="160"></label>
-      <div class="wide"><button type="submit" class="agenda-control">Salva nel calendario</button></div>
+      <div class="wide"><button type="submit" class="agenda-control">Aggiungi al calendario</button></div>
     </form></details>`;
   $('#saved-calendar').before(section);
   const form = section.querySelector('form');

@@ -156,3 +156,5 @@ body{background:radial-gradient(900px 420px at 12% -8%,color-mix(in srgb,var(--a
 .samples h2{margin:0 0 4px;font-size:15px}
 .samples p{margin:0 0 10px;color:var(--muted);font-size:13px}
 .sample-buttons{display:flex;flex-wrap:wrap;gap:8px}
+
+.agenda-count-label{margin:0;font-size:13px;font-weight:600;color:var(--muted)}

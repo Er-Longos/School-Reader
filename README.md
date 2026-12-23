@@ -6,9 +6,9 @@ PWA per leggere le circolari del Belluzzi da Vinci, trovare le informazioni prin
 
 1. Scarica una circolare da Argo o da Gmail e aprila in School Reader.
 2. Indica un destinatario (per esempio `2B` o `Docenti`). L’app mostra l’oggetto della circolare, i passaggi principali, il testo completo e le date riconosciute.
-3. Controlla la data sul documento. Premi **Salva nel calendario** per tenerlo sul sito, oppure **Scarica .ics** per importarlo in un’altra app calendario.
+3. Controlla la data sul documento. Premi **Aggiungi al calendario** per tenerlo sul sito, oppure **Scarica .ics** per importarlo in un’altra app calendario.
 
-In fondo alla pagina, **Dalle circolari** mostra gli impegni riconosciuti per il destinatario scelto. **Salvati** raccoglie quelli aggiunti esplicitamente, che restano disponibili anche se elimini la circolare originale. Usa le frecce per cambiare mese e seleziona un giorno evidenziato per vedere gli impegni. **Scarica tutti (.ics)** esporta gli impegni della scheda scelta in un unico file, anche se sono distribuiti su più mesi.
+In fondo alla pagina c’è un unico **calendario**: contiene gli impegni che aggiungi dalle circolari con **Aggiungi al calendario**, e restano disponibili anche se elimini la circolare originale. I periodi (per esempio “dal 7 al 19 gennaio”) compaiono su tutti i giorni con lo stesso colore. Usa le frecce per cambiare mese e seleziona un giorno evidenziato per vedere gli impegni. **Scarica tutti (.ics)** esporta tutto il calendario in un unico file, anche se gli impegni sono su più mesi.
 
 Su iPhone puoi importare un .ics anche aprendolo da Mail. Per Google Calendar, importa il file da **Impostazioni → Importazione ed esportazione** sul computer; gli impegni vengono sincronizzati sul telefono con lo stesso account. School Reader non sincronizza automaticamente i calendari esterni.
 
