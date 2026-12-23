@@ -158,3 +158,6 @@ body{background:radial-gradient(900px 420px at 12% -8%,color-mix(in srgb,var(--a
 .sample-buttons{display:flex;flex-wrap:wrap;gap:8px}
 
 .agenda-count-label{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
+
+.save-all{margin:2px 0 10px;background:var(--grad);color:#fff;border-color:transparent;font-weight:700}
+.save-all:disabled{background:var(--success-bg);color:var(--success);border-color:transparent;opacity:1}

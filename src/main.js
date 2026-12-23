@@ -150,6 +150,13 @@ function syncSaveButtons() {
     button.disabled = saved;
     button.textContent = saved ? 'Aggiunto al calendario' : 'Aggiungi al calendario';
   });
+  const all = $('#save-all');
+  if (all) {
+    const missing = viewerActivities.filter(activity => !ids.has(activityKey(activity))).length;
+    all.disabled = missing === 0;
+    all.textContent = missing === 0 ? 'Tutti gli impegni sono nel calendario'
+      : `Aggiungi tutti al calendario (${missing})`;
+  }
 }
 
 // Lo stato "salvato" viene sempre riletto dal database, così non può restare indietro rispetto a ciò che c'è davvero.
@@ -172,6 +179,23 @@ async function saveActivity(activity) {
     calendarMessage('Impegno aggiunto al calendario.');
   } catch (error) {
     calendarMessage(`Impossibile salvare l’impegno. ${error.message || 'Riprova.'}`);
+  }
+}
+
+// Aggiunge in un colpo solo tutti gli impegni della circolare (es. periodo di gennaio e di febbraio).
+async function saveAllActivities(activities) {
+  const known = new Set(calendarEntries.map(activityKey));
+  const fresh = activities.filter(activity => !known.has(activityKey(activity)));
+  if (!fresh.length) { calendarMessage('Tutti gli impegni sono già nel calendario.'); syncSaveButtons(); return; }
+  try {
+    for (const activity of fresh) await saveCalendarActivity(activity);
+    calendarEntries = await reloadEntries([...calendarEntries, ...fresh]);
+    calendar.update(savedDocs, selectedClass, calendarEntries, { activated: fresh[0] });
+    syncSaveButtons();
+    renderUpcoming();
+    calendarMessage(`${fresh.length === 1 ? 'Impegno aggiunto' : `${fresh.length} impegni aggiunti`} al calendario.`);
+  } catch (error) {
+    calendarMessage(`Impossibile aggiungere gli impegni. ${error.message || 'Riprova.'}`);
   }
 }
 
@@ -210,8 +234,11 @@ function showDoc(doc, scrollToViewer = false) {
   const reason = relevance.reason ? ` <small>${escapeHtml(relevance.reason)}</small>` : '';
   const badge = relevance.state === 'relevant' ? `<p class="relevance relevant">✓ Pertinente${reason}</p>` : relevance.state === 'not-relevant' ? `<p class="relevance not-relevant">Non pertinente${reason}</p>` : relevance.state === 'unconfigured' ? '<p class="relevance verify">Inserisci un destinatario</p>' : '<p class="relevance verify">Destinatari da verificare</p>';
   viewerActivities = events.map(event => fromNoticeEvent(event, doc));
-  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare. Se qualcosa non torna, usa “Modifica”.</p><div id="event-list"></div></div>` : '<p class="empty">Nessuna data o orario riconosciuto. Se la circolare ha una data, aggiungila con “Aggiungi un evento a mano” sotto il calendario.</p>'}`;
+  $('#viewer').innerHTML = `<div class="reader-title"><div><h2 tabindex="-1">${escapeHtml(title)}</h2><p class="source-filename">${escapeHtml(doc.name)}</p></div><button class="delete" id="delete">Elimina</button></div>${badge}${keyPoints.length ? `<section class="key-points"><h3>Informazioni principali</h3><ul>${keyPoints.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}<details class="full-text"><summary>Testo completo</summary><div class="text">${escapeHtml(doc.text || 'Nessun testo estratto.')}</div></details>${events.length ? `<div class="events"><p class="hint">Verifica data e ora nel testo prima di esportare. Se qualcosa non torna, usa “Modifica”.</p>${events.length > 1 ? '<button type="button" class="agenda-control save-all" id="save-all"></button>' : ''}<div id="event-list"></div></div>` : '<p class="empty">Nessuna data o orario riconosciuto. Se la circolare ha una data, aggiungila con “Aggiungi un evento a mano” sotto il calendario.</p>'}`;
   renderEventCards(doc, events);
+  const saveAll = $('#save-all');
+  if (saveAll) saveAll.onclick = async () => { saveAll.disabled = true; await saveAllActivities(viewerActivities); syncSaveButtons(); };
+  syncSaveButtons();
   if (scrollToViewer) $('#viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#delete').onclick = async () => { try { await deleteDocument(doc.id); } catch { say('Impossibile eliminare il documento. Riprova.'); return; } currentDoc = null; $('#viewer').innerHTML='<h2>Anteprima</h2><p class="empty">Documento eliminato.</p>'; await refreshList(); };
 }
