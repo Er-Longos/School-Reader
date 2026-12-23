@@ -37,6 +37,18 @@ export function fromNoticeEvent(event, doc) {
     sourceId: doc.id, sourceName: doc.name, sourceTitle };
 }
 
+// Due impegni sono "lo stesso" se hanno stesso titolo, date e orari, anche se vengono da file diversi
+// (per esempio la stessa circolare aperta due volte).
+export const activityKey = activity => [
+  String(activity.title ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
+  activity.date, activity.endDate || '', activity.time || '', activity.endTime || ''
+].join('|');
+
+export function dedupeActivities(activities) {
+  const seen = new Set();
+  return activities.filter(activity => { const key = activityKey(activity); return seen.has(key) ? false : (seen.add(key), true); });
+}
+
 export const sortActivities = events => [...events].sort((a, b) => a.date.localeCompare(b.date) ||
   (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'it-IT'));
 
@@ -51,7 +63,7 @@ export function collectSavedActivities(documents, selected = '') {
       && analyzeClassRelevance(doc.text, selected).state === 'not-relevant') continue;
     for (const activity of matches) events.push(fromNoticeEvent(activity, doc));
   }
-  return sortActivities(events);
+  return dedupeActivities(sortActivities(events));
 }
 
 export function initialAgendaMonth(events, today = dateKey()) {

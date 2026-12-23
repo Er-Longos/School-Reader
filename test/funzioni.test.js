@@ -82,3 +82,13 @@ test('nome file .ics con data e ora di download', async () => {
   assert.equal(fileName(3, false, d), 'calendario-school-reader_2026-12-23_08-14-05.ics');
   assert.equal(fileName(1, true, d), 'calendario-school-reader_2026-12-23_08-14-05.ics');
 });
+
+test('impegni uguali da file diversi sono lo stesso impegno', async () => {
+  const { activityKey, dedupeActivities } = await import('../src/services/savedAgenda.js');
+  const a = { id: 'x1', title: 'Visita al Tecnopolo', date: '2026-12-14', time: '07:52', endTime: '' };
+  const b = { id: 'x2', title: 'visita al  Tecnopolo!', date: '2026-12-14', time: '07:52', endTime: '' };
+  const c = { id: 'x3', title: 'Visita al Tecnopolo', date: '2026-12-15', time: '07:52', endTime: '' };
+  assert.equal(activityKey(a), activityKey(b));
+  assert.notEqual(activityKey(a), activityKey(c));
+  assert.deepEqual(dedupeActivities([a, b, c]).map(x => x.id), ['x1', 'x3']);
+});

@@ -6,7 +6,7 @@ import { extractKeyPoints } from './services/summaryExtractor.js';
 import { analyzeClassRelevance } from './services/classRelevance.js';
 import { makeSavedCalendar } from './services/savedCalendarView.js';
 import { downloadCalendarArchive } from './services/calendarExport.js';
-import { fromNoticeEvent, collectSavedActivities, dateKey } from './services/savedAgenda.js';
+import { fromNoticeEvent, collectSavedActivities, dateKey, activityKey, dedupeActivities } from './services/savedAgenda.js';
 import { CATEGORIES } from './services/categories.js';
 import { upcomingActivities } from './services/upcoming.js';
 import { filterDocuments } from './services/search.js';
@@ -81,13 +81,13 @@ const categoryBadge = id => id && CATEGORY_LABEL[id] ? `<span class="kind kind-$
 function renderUpcoming() {
   const root = $('#upcoming');
   const today = dateKey();
-  const saved = new Set(calendarEntries.map(entry => entry.id));
+  const saved = new Set(calendarEntries.map(activityKey));
   let suggestions = [];
   try { suggestions = collectSavedActivities(savedDocs, selectedClass); } catch { suggestions = []; }
-  const merged = [...calendarEntries, ...suggestions.filter(item => !saved.has(item.id))];
+  const merged = dedupeActivities([...calendarEntries, ...suggestions.filter(item => !saved.has(activityKey(item)))]);
   const items = upcomingActivities(merged, today, 45, 6);
   root.innerHTML = `<div class="upcoming-head"><h2 id="upcoming-title">Prossimi impegni</h2><span class="pill">${items.length ? `${items.length} in arrivo` : 'nessuno'}</span></div>` + (items.length
-    ? `<ol class="timeline">${items.map(({ activity, label, ongoing }, index) => `<li class="timeline-item${ongoing ? ' is-now' : ''}" style="--i:${index}"><span class="when">${escapeHtml(label)}</span><div><strong>${escapeHtml(activity.title)}</strong><small>${escapeHtml(activity.date)}${activity.endDate ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}` : ''} ${categoryBadge(activity.category)}${saved.has(activity.id) ? '<span class="kind kind-saved">Salvato</span>' : ''}</small></div></li>`).join('')}</ol>`
+    ? `<ol class="timeline">${items.map(({ activity, label, ongoing }, index) => `<li class="timeline-item${ongoing ? ' is-now' : ''}" style="--i:${index}"><span class="when">${escapeHtml(label)}</span><div><strong>${escapeHtml(activity.title)}</strong><small>${escapeHtml(activity.date)}${activity.endDate ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}` : ''} ${categoryBadge(activity.category)}${saved.has(activityKey(activity)) ? '<span class="kind kind-saved">Salvato</span>' : ''}</small></div></li>`).join('')}</ol>`
     : '<p class="empty">Apri una circolare: gli impegni dei prossimi giorni compariranno qui con il conto alla rovescia.</p>');
 }
 
@@ -139,9 +139,10 @@ function exportEvents(input, archive = false) {
 }
 
 function syncSaveButtons() {
-  const ids = new Set(calendarEntries.map(entry => entry.id));
+  const ids = new Set(calendarEntries.map(activityKey));
   $('#viewer').querySelectorAll('[data-save-event]').forEach(button => {
-    const saved = ids.has(viewerActivities[Number(button.dataset.saveEvent)]?.id);
+    const current = viewerActivities[Number(button.dataset.saveEvent)];
+    const saved = !!current && ids.has(activityKey(current));
     button.disabled = saved;
     button.textContent = saved ? 'Salvato nel calendario' : 'Salva nel calendario';
   });
@@ -153,6 +154,11 @@ async function reloadEntries(fallback) {
 }
 
 async function saveActivity(activity) {
+  if (calendarEntries.some(entry => activityKey(entry) === activityKey(activity))) {
+    calendarMessage('Questo impegno è già nel calendario: non l’ho aggiunto di nuovo.');
+    syncSaveButtons();
+    return;
+  }
   try {
     await saveCalendarActivity(activity);
     calendarEntries = await reloadEntries([...calendarEntries.filter(entry => entry.id !== activity.id), activity]);
@@ -167,8 +173,10 @@ async function saveActivity(activity) {
 
 async function removeActivity(activity) {
   try {
-    await removeCalendarActivity(activity.id);
-    calendarEntries = await reloadEntries(calendarEntries.filter(entry => entry.id !== activity.id));
+    const key = activityKey(activity);
+    // Toglie anche eventuali copie uguali già salvate in precedenza.
+    for (const entry of calendarEntries.filter(entry => activityKey(entry) === key)) await removeCalendarActivity(entry.id);
+    calendarEntries = await reloadEntries(calendarEntries.filter(entry => activityKey(entry) !== key));
     calendar.update(savedDocs, selectedClass, calendarEntries);
     syncSaveButtons();
     renderUpcoming();
