@@ -74,3 +74,11 @@ test('un periodo copre ogni giorno, anche a cavallo di due mesi', () => {
   assert.equal(overlapsMonth(period, '2027-02'), false);
   assert.equal(periodColor(period), periodColor({ ...period }));
 });
+
+test('nome file .ics con data e ora di download', async () => {
+  const { fileName } = await import('../src/services/calendarExport.js');
+  const d = new Date(2026, 11, 23, 8, 14, 5);
+  assert.equal(fileName(1, false, d), 'impegno-school-reader_2026-12-23_08-14-05.ics');
+  assert.equal(fileName(3, false, d), 'calendario-school-reader_2026-12-23_08-14-05.ics');
+  assert.equal(fileName(1, true, d), 'calendario-school-reader_2026-12-23_08-14-05.ics');
+});
