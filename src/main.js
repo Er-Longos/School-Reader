@@ -229,8 +229,9 @@ function eventCardHtml(event, activity, i, editing) {
       <label class="wide">Luogo / note<input name="description" maxlength="160" value="${escapeHtml(activity.description)}"></label></div>
       <div class="calendar-event-actions"><button type="submit" class="agenda-control">Applica</button><button type="button" class="agenda-control" data-cancel-edit="${i}">Annulla</button></div></form>`;
   }
-  const kind = (KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : '') + (activity.category && !KIND_LABEL[event.type] ? categoryBadge(activity.category) + ' ' : '');
-  const when = `${escapeHtml(activity.date)}${activity.time ? ` · ${escapeHtml(activity.time)}${activity.endTime ? `–${escapeHtml(activity.endTime)}` : ''}` : ''}`;
+  const isPeriod = Boolean(activity.endDate && activity.endDate > activity.date);
+  const kind = (KIND_LABEL[event.type] ? `<span class="kind kind-${event.type}">${KIND_LABEL[event.type]}</span> ` : (isPeriod ? '<span class="kind kind-range">Periodo</span> ' : '')) + (activity.category && !KIND_LABEL[event.type] ? categoryBadge(activity.category) + ' ' : '');
+  const when = `${escapeHtml(activity.date)}${isPeriod ? ` → ${escapeHtml(activity.endDate)}` : ''}${activity.time ? ` · ${escapeHtml(activity.time)}${activity.endTime ? `–${escapeHtml(activity.endTime)}` : ''}` : ''}`;
   const quote = event.context && event.type !== 'schedule' ? `<br><small class="evidence">Dal testo: “${escapeHtml(short(event.context))}”</small>` : '';
   return `<div class="event"><div>${kind}<b>${when}</b><br><strong>${escapeHtml(activity.title || 'Impegno scolastico')}</strong>${activity.description ? `<br>${escapeHtml(activity.description)}` : ''}${quote}</div><div class="calendar-event-actions"><button type="button" class="agenda-control" data-save-event="${i}">Aggiungi al calendario</button><button type="button" class="agenda-control" data-edit-event="${i}">Modifica</button><button type="button" class="ics-button" data-event="${i}">Scarica .ics</button></div></div>`;
 }
